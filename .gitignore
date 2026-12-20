@@ -1,0 +1,28 @@
+# ---- 构建产物 ----
+backend/target/
+frontend/dist/
+frontend/node_modules/
+frontend/.tmp-esbuild/
+frontend/*.tsbuildinfo
+
+# ---- 本地配置与密钥（绝不入库）----
+backend/src/main/resources/db.properties
+backend/src/main/resources/db.properties.*
+!backend/src/main/resources/db.properties.example
+.env
+.env.local
+
+# ---- 离线 Maven 仓库（23MB，本机受限环境才用；正常环境走 ~/.m2）----
+backend/lib/
+
+# ---- 日志与临时 ----
+*.log
+logs/
+tmp/
+
+# ---- IDE / 系统 ----
+.idea/
+.vscode/
+*.iml
+Thumbs.db
+.DS_Store
