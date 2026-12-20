@@ -1,4 +1,4 @@
-# ClaimCheck · 文档声明与代码事实一致性核验系统
+﻿# ClaimCheck · 文档声明与代码事实一致性核验系统
 
 > AI 写代码顺手写文档，文档里的「支持三角色」「45 个接口」「607 个 jar」「双击 reset-db.bat 就能跑」有多少是真的？
 > ClaimCheck 把文档里**可验证的声明**抽出来，逐条拿仓库和数据库对质，给出 **证实 / 证伪 / 存疑** 三态结论和可定位的证据。
@@ -54,7 +54,7 @@ ClaimCheck 对每一类声明配一个**确定性探针**（数文件、解析 `
 
 ```
 claimcheck/
-├── backend/                       Maven war 工程（纯 Servlet，5 个 Servlet + 5 个分析类，共 24 个 Java 文件）
+├── backend/                       Maven war 工程（纯 Servlet，5 个 Servlet + 6 个分析类，共 24 个 Java 文件）
 │   ├── pom.xml                    依赖：jakarta.servlet-api 6.0.0 / mysql-connector-j 8.3.0 / gson 2.13.2
 │   └── src/main/java/com/claimcheck/
 │       ├── common/                Result / BizException / DbUtil / JsonUtil / WebUtil
@@ -162,9 +162,9 @@ npm run build          # → dist/
 
 ## 六、设计取舍
 
-1. **纯 Servlet 而不是 Spring**：一共 5 个 Servlet、3 个 DAO、4 个分析类，依赖只有 3 个 jar。路由用 `@WebServlet` 注解，零魔法，任何一行都能在答辩时讲清。
+1. **纯 Servlet 而不是 Spring**：一共 5 个 Servlet、3 个 DAO、6 个分析类，依赖只有 3 个 jar。路由用 `@WebServlet` 注解，零魔法，任何一行都能在答辩时讲清。
 2. **三态而非二态**：没有证据时写「存疑」（没配库、没有 OpenAPI 规格、探针异常），不把不确定说成证伪。这比「一律通过/不通过」诚实，也让白名单式的判断有处可放。
-3. **探针只做确定性事实**：只读文件清单与清单文件（pom/package.json）；只认 OpenAPI 规格算接口数；只对数据库跑 `SHOW TABLES` 与 `SELECT COUNT(*)`；**不执行被核验项目的任何代码**。
+3. **探针只做确定性事实**：只读文件清单与清单文件（`pom.xml` 与 `package.json`）；只认 OpenAPI 规格算接口数；只对数据库跑 `SHOW TABLES` 与 `SELECT COUNT(*)`；**不执行被核验项目的任何代码**。
 4. **`claim_key` 作为跨运行身份**：FILE 用文件名小写，数量类用规则名本身（值变 = 同一条声明的「结论变化」），DATA_COUNT 用 `DATA_COUNT:<noun>`。基线对比按 key 对齐来分「新增/消失/结论变化」。
 5. **证据可定位**：每条证据 `{kind: file|probe, path, line, excerpt, detail}`；`file` 类型都带仓库内相对路径和行号。
 6. **密钥不进仓库**：`db.properties` 已被 gitignore（只提交 `.example`）；被核验项目的数据库密码存 `claimcheck.project`，列表/详情接口把 `dbPassword` 清空，前端只拿到 `hasDb`。
