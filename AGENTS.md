@@ -1,0 +1,62 @@
+# ClaimCheck — 项目约定（给 AI 与协作者）
+
+> 文档声明与代码事实一致性核验系统。Vue 3 + Element Plus + ECharts ／ Jakarta Servlet 6 + JDBC + Gson ／ MySQL 8/9。
+
+## 目录速览
+
+```
+backend/
+  src/main/java/com/claimcheck/
+    common/    Result / BizException / JsonUtil / DbUtil / WebUtil（统一响应、读 body、拆 pathInfo）
+    filter/    CorsFilter.java
+    model/     Project / CheckRun / Claim / Adjudication
+    dao/       ProjectDao / RunDao / ClaimDao
+    analyze/   ClaimExtractor（抽声明） Probes（8 种确定性探针） RepoContext（仓库文件遍历） Verifier（一次核验）
+    servlet/   Ping / Project / Run / Claim / Stats（@WebServlet 注解路由，无 web.xml）
+  src/main/resources/  db.properties.example（真实 db.properties 不入库）
+frontend/
+  src/api/     request.ts（axios 拦截器，返回 data 字段） index.ts（全部接口）
+  src/views/   Projects.vue（项目列表 + 新建/编辑弹窗） RunReport.vue（报告 + 基线对比 + 裁决）
+  src/router/   hash 路由：/projects、/runs/:id
+sql/schema.sql  建库脚本（4 张表，含外键级联）
+docs/           架构、规则、演示脚本
+paper/paper.md  简化版论文（7 章）
+assets/         架构图（相对路径引用，不裂图）
+```
+
+## 常用命令
+
+```bash
+# 建库（必须用 cmd 重定向，PowerShell 管道喂 UTF-8 中文会报 1064）
+cmd /c "mysql -uroot -p**** --default-character-set=utf8mb4 < sql\schema.sql"
+
+# 后端打包（本机受限环境用工程内离线仓库；正常环境去掉 -Dmaven.repo.local=lib）
+cd backend && mvn -Dmaven.repo.local=lib clean package      # → target/claimcheck.war
+
+# 前端
+cd frontend && npm install --ignore-scripts                 # 受限环境 esbuild postinstall 会 EPERM
+npm run build                                               # → dist/（base './'，hash 路由，单端口可部署）
+npm run dev                                                 # http://localhost:5173，代理 /api → 8080/claimcheck
+```
+
+部署到 Tomcat 11（`jakarta.servlet 6`）：把目标 war 放进 webapps 即可，上下文 `/claimcheck`。
+单端口模式（推荐演示）：解压后的 `webapps/claimcheck/` 里把 `dist/*` 拷进去，访问 `http://localhost:8080/claimcheck/`。
+开发/受限环境若 `vite`/`esbuild` 报 `spawn EPERM`，需要放行子进程（审批）或直接部署 dist。
+
+## 核心口径（改动前务必看）
+
+- **三态结论**：`CONFIRMED` 证实 / `REFUTED` 证伪 / `UNSURE` 存疑。拿得到确定性证据才下前两者；探针跑不了、没有数据源（如没有 OpenAPI 规格、没配数据库）一律 `UNSURE`，不允许猜。
+- **claim_key 是跨运行比对的键**：FILE 用文件名小写；数量类用规则名（同一规则只有一条，值变→compare 里显示「变化」）；DATA_COUNT 用 `DATA_COUNT:<noun>`；NPM_SCRIPT 用脚本名；ROLE / TECH 用标识名。改 key 会让基线对比把同一件事拆成「消失 + 新增」。
+- **抽取只做 8 类（ClaimExtractor）**：FILE / JAR_COUNT / TABLE_COUNT / ENDPOINT_COUNT / DATA_COUNT / NPM_SCRIPT / ROLE / TECH。宁可漏抽，不可乱抽；每类必须有确定性探针。
+- **探针必须是确定性的**（Probes）：文件遍历只读、跳过 node_modules/target/dist/release 等；不执行被核验项目的代码；数据库只执行 `SHOW TABLES` 与 `SELECT COUNT(*)`。
+- **不把被核验仓库的密钥写进仓库**：`db.properties` 已 gitignore；项目表的 `db_password` 接口返回时置空，编辑时留空表示沿用旧密码。
+- **证据必须可点**：每条证据是 `{kind: file|probe, path?, line?, excerpt?, detail?}`，`file` 类型要能定位到仓库内相对路径（带行号）。
+- **文档里的声明原文不要改**：`doc_line` 是文档原始行号（1 开始），claim_text 截断到 400 字符。
+
+## 已知坑
+
+- Windows PowerShell 5.1 用管道喂 UTF-8 SQL 会乱码，建库用 `cmd /c "... < schema.sql"` 或 `--default-character-set=utf8mb4`。
+- 本机受限环境里 `~/.m2` 不可写：用 `-Dmaven.repo.local=lib`（lib 目录为离线仓库，已 gitignore）；`npm install` 要加 `--ignore-scripts`；`npm run build` 需要放行 esbuild 子进程。
+- 前端生产环境 API 前缀按当前页面目录拼（`resolveBaseURL()`），部署上下文变 `/claimcheck/` 也能用；开发期走 Vite 代理。
+- 不要把 `README` 里声称的命令写死在代码里；演示文案要跟 `paper/paper.md` 的数字一致（47 条 / 34 证实 / 12 证伪 / 1 存疑）。
+- 修改 `ClaimExtractor` 后，用 tnr-system 的 README 回归一遍（`POST /api/projects/1/run`），确认三态分布仍是 34/12/1。

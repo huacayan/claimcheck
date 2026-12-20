@@ -1,0 +1,59 @@
+# 规则与判定口径
+
+## 8 类可验证声明
+
+| rule_id | 文档里长什么样 | 探针怎么查 | 判定 |
+|---|---|---|---|
+| `FILE` | `reset-db.bat`、`pom.xml`、`views/cat/List.vue` | 遍历仓库文件清单（跳过 `node_modules`、`target`、`dist`、`release`、`git` 等），按文件名或路径后缀匹配 | 找到即证实；找不到即证伪；`startup.bat` 等外部工具文件名不抽取 |
+| `JAR_COUNT` | `607 个 jar` | 数仓库里 `**/lib/**.jar` 的数量与总大小 | 数量相等即证实；不等即证伪，actual 写实际数量与 MB |
+| `TABLE_COUNT` | `5 张（数据）表` | 扫所有 `.sql` 的 `CREATE TABLE`，按表名去重 | 数量相等即证实；不等即证伪，证据给出每张表的 `文件:行号` |
+| `ENDPOINT_COUNT` | `45 个接口` | 只认 `openapi*.json/yaml`、`swagger*.json` 等机器可读规格，数 paths 下的 HTTP 方法 | 有规格就比数量；**没有规格一律存疑**（自然语言接口表格不算契约） |
+| `DATA_COUNT` | `15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号` | 用项目配置的 MySQL 连接，`SHOW TABLES` 找候选表，`SELECT COUNT(*)` | 行数相等即证实；不等即证伪；未配库、找不到表、连不上 → 存疑 |
+| `NPM_SCRIPT` | `npm run dev` | 读 `package.json` 的 `scripts` | 存在即证实并附实际命令；有 package.json 但没这个脚本即证伪；没有 package.json → 存疑 |
+| `ROLE` | `ADMIN`、`ZONE_ADMIN`、`VOLUNTEER` | 在源码（.java/.ts/.vue/.sql/...，跳过 md 与 docs）里找大小写敏感的独立词 | 任意一处出现即证实（附 `文件:行号`）；找不到即证伪 |
+| `TECH` | `Vue 3`、`Element Plus`、`MySQL`、`Gson`、`Tomcat 11`、`Jakarta Servlet` | 前端看 `package.json` 的 dependencies/devDependencies；后端看 `pom.xml`；Python 看 `requirements.txt`/`pyproject.toml`；Docker 看 Dockerfile | 找到即证实并附版本/文件行号；依赖清单存在但没这个依赖即证伪；没有清单 → 存疑 |
+
+## 三态定义
+
+| verdict | 含义 | 什么时候给 |
+|---|---|---|
+| `CONFIRMED` | 证实 | 探针拿到了与声明一致的确定性事实 |
+| `REFUTED` | 证伪 | 探针拿到了与声明矛盾的确定性事实（数量不等、文件不存在、源码里没有这个角色） |
+| `UNSURE` | 存疑 | 缺少可判定的事实来源：没有 OpenAPI 规格、没配数据库、连接失败、字典外技术名词等 |
+
+**原则：没有证据不下结论。** 拿不到事实的时候写存疑，不写证伪，也不猜。
+
+## claim_key（跨运行比对的键）
+
+| 规则 | key 形式 | 示例 |
+|---|---|---|
+| FILE | `FILE:<文件名小写>` | `FILE:reset-db.bat` |
+| JAR_COUNT / TABLE_COUNT / ENDPOINT_COUNT | 规则名本身 | `TABLE_COUNT` |
+| DATA_COUNT | `DATA_COUNT:<noun>`，noun ∈ cat/event/volunteer/account | `DATA_COUNT:cat` |
+| NPM_SCRIPT | `NPM_SCRIPT:<脚本名>` | `NPM_SCRIPT:dev` |
+| ROLE | `ROLE:<标识>` | `ROLE:ADMIN` |
+| TECH | `TECH:<字典键>` | `TECH:vue` |
+
+同一规则的数量声明（如 `TABLE_COUNT`）在文档里改数字时，key 不变、expected 变，基线对比里呈现为「结论变化」。
+
+## 人工裁决
+
+证伪和存疑不是终点。每条声明可以记一条 `adjudication`：
+
+| decision | 含义 |
+|---|---|
+| `FIX_DOC` | 改文档：声明与代码不一致，改文档 |
+| `FIX_CODE` | 补代码：声明应该成立，去补代码 |
+| `ACCEPT` | 接受现状：不处理，记录在案 |
+| `CONFIRM` | 确认为真：人工复核后确认它成立（把存疑转真） |
+
+裁决只追加不修改，多次裁决按时间都留在卡片上。
+
+## 已知边界 / 误报来源
+
+- 文档里提到**运行时生成**的文件（如 `%APPDATA%\PingWheel\conversations.json`、`config.json`）会被判「不存在」——这类应人工裁决为 `ACCEPT` 或改写文档句式。
+- 文档里提到**第三方库内部文件**（如 `node_modules/vite/.../client.mjs`）也会被判不存在，因为探针不扫 node_modules。
+- `STARTUP.BAT` 等 Tomcat 自带脚本名被排除，不进声明。
+- `FILE` 只做名字/路径后缀匹配，不校验文件内容是否与描述一致。
+- `ENDPOINT_COUNT` 依赖 OpenAPI 规格，没有规格的项目只能给存疑。
+- 同一类数量声明在一篇文档里只认第一次出现，不处理多处互相矛盾的情况。

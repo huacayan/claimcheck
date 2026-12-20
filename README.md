@@ -1,0 +1,183 @@
+# ClaimCheck · 文档声明与代码事实一致性核验系统
+
+> AI 写代码顺手写文档，文档里的「支持三角色」「45 个接口」「607 个 jar」「双击 reset-db.bat 就能跑」有多少是真的？
+> ClaimCheck 把文档里**可验证的声明**抽出来，逐条拿仓库和数据库对质，给出 **证实 / 证伪 / 存疑** 三态结论和可定位的证据。
+
+技术栈：**Vue 3 + Element Plus + ECharts** ／ **Jakarta Servlet 6（纯 Servlet）+ JDBC + Gson + MySQL 8/9 + Maven**。
+
+![系统架构](assets/architecture.svg)
+
+## 一、它解决什么
+
+工程文档（README、AGENTS.md、论文稿）里的声明是自然语言，没人逐条核对：
+
+- **数值类**：`共包含 5 张数据表`、`45 个接口`、`607 个 jar`、`15 只猫 / 41 条事件`
+- **存在类**：`reset-db.bat`、`views/cat/List.vue`、`npm run dev` 脚本
+- **标识类**：角色 `ADMIN / ZONE_ADMIN / VOLUNTEER`
+- **技术栈类**：`Vue 3`、`Element Plus`、`MySQL`、`Gson`
+
+ClaimCheck 对每一类声明配一个**确定性探针**（数文件、解析 `pom.xml`/`package.json`、正则扫 `CREATE TABLE`、连库 `SELECT COUNT(*)`、在源码里搜角色标识），
+每条结论都带证据（仓库内相对路径、行号、实际值），**拿不到证据就写存疑，不猜、不编**。
+
+一条真实核验结果（对本机 `tnr-system` 的 `README.md`，2 万字）：
+
+```
+核验 #2  47 条声明  证实 34 / 证伪 12 / 存疑 1  用时 1441 ms
+```
+
+证伪的 12 条里有这些真实问题：
+
+| 文档声称 | 探针实查 | 证据 |
+|---|---|---|
+| `lib/` 离线库有 **607 个 jar** | **68 个**（21 MB） | `backend/lib/**/*.jar` |
+| 根目录有 6 个 `.bat`（reset-db / build-all / start-backend / start / build / start-frontend） | **6 个都不存在** | 仓库文件清单 |
+| `15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号` | **19 只 / 39 条 / 10 名 / 7 个** | `SELECT COUNT(*) FROM …` |
+| `client.mjs`（vite 内部文件） | 不是项目文件 | 边界/误报，可人工裁决 |
+
+存疑 1 条：`45 个接口` —— 仓库没有 OpenAPI 规格，接口清单是自然语言表格，无法机器核对。
+
+## 二、功能
+
+| 能力 | 说明 | 前端入口 |
+|---|---|---|
+| 项目登记 | 本地仓库路径 + 文档相对路径 + 可选数据库连接（用于核对记录数） | `#/projects` 新建/编辑弹窗 |
+| 一次核验 | 抽声明 → 逐条探针 → 写库 → 汇总三态计数 | 点「运行核验」 |
+| 报告页 | 三态统计卡片 + 环形图；按 已证实/证伪/存疑 过滤；每条声明一张卡片（原文、期望、实查、证据、行号） | `#/runs/:id` |
+| 人工裁决 | `改文档` / `补代码` / `接受现状` / `确认为真` + 备注，追加留痕 | 每条声明的「裁决」按钮 |
+| 基线对比 | 把一次记录设为基线 → 再核验 → 列出「新增 / 消失 / 结论变化」的声明（修复清单） | 报告页顶部 |
+| 全局统计 | 项目数、核验次数、声明总数、三态累计 | 项目页顶部数字条 |
+
+规则表、判定口径、claim_key 与已知边界见 [`docs/rules.md`](docs/rules.md)；架构与表设计见 [`docs/architecture.md`](docs/architecture.md)；
+两分钟演示脚本见 [`docs/demo-script.md`](docs/demo-script.md)；简化版论文见 [`paper/paper.md`](paper/paper.md)。
+
+## 三、目录结构
+
+```
+claimcheck/
+├── backend/                       Maven war 工程（纯 Servlet，5 个 Servlet + 5 个分析类，共 24 个 Java 文件）
+│   ├── pom.xml                    依赖：jakarta.servlet-api 6.0.0 / mysql-connector-j 8.3.0 / gson 2.13.2
+│   └── src/main/java/com/claimcheck/
+│       ├── common/                Result / BizException / DbUtil / JsonUtil / WebUtil
+│       ├── filter/CorsFilter.java
+│       ├── model/                 Project / CheckRun / Claim / Adjudication
+│       ├── dao/                   ProjectDao / RunDao / ClaimDao
+│       ├── analyze/               ClaimExtractor（抽 8 类声明）/ Probes（8 种探针）
+│       │                          / RepoContext（仓库文件遍历）/ Verifier（一次核验）
+│       └── servlet/               Ping / Project / Run / Claim / Stats
+├── frontend/                      Vue 3 + Vite + Element Plus + ECharts
+│   └── src/  api/ router/ views/（Projects.vue、RunReport.vue）
+├── sql/schema.sql                 4 张表：project / check_run / claim / adjudication
+├── docs/                          架构 · 规则口径 · 演示脚本
+├── paper/paper.md                 简化版论文（7 章）
+├── assets/architecture.svg        架构图（相对路径引用）
+├── AGENTS.md                      给 AI 与协作者的项目约定、坑
+├── .env.example                   数据库环境变量示例
+└── .gitignore                     忽略 target/dist/node_modules/db.properties/lib
+```
+
+## 四、5 分钟跑起来
+
+### 0. 环境
+
+| 依赖 | 版本 | 说明 |
+|---|---|---|
+| JDK | 17+（实测 21） | Servlet 6 需要 |
+| Tomcat | 10.0 / 11（实测 11.0.22） | 必须是 `jakarta.*`，Tomcat 9 跑不了 |
+| Maven | 3.8+（实测 3.9.16） | |
+| MySQL | 8.0+ / 9.x（实测 9.4） | |
+| Node | 18+（实测 25） | 只构建前端时需要 |
+
+### 1. 建库
+
+```bat
+cmd /c "mysql -uroot -p你的密码 --default-character-set=utf8mb4 < sql\schema.sql"
+```
+
+> 必须用 cmd 的 `<` 重定向或 `--default-character-set=utf8mb4`，PowerShell 5.1 管道喂 UTF-8 中文会报 1064。
+
+### 2. 配数据库连接
+
+```bat
+copy backend\src\main\resources\db.properties.example backend\src\main\resources\db.properties
+```
+
+改 `db.properties` 里的密码（该文件已被 `.gitignore` 忽略，也可以改用环境变量 `CLAIMCHECK_DB_URL / _USER / _PASSWORD`，环境变量优先）。
+
+### 3. 打后端
+
+```bash
+cd backend
+mvn -q clean package            # → target/claimcheck.war
+```
+
+本机受限环境（`~/.m2` 不可写）可把离线仓库放 `backend/lib/` 再加 `-Dmaven.repo.local=lib`；`lib/` 已被 gitignore，不随仓库分发。
+
+### 4. 部署 + 启动
+
+把 `target/claimcheck.war` 拷进 `%CATALINA_HOME%\webapps\`，启动 Tomcat（或 IDEA 的 Tomcat Server 配置，Application context 填 `/claimcheck`）。探活：
+
+```
+http://localhost:8080/claimcheck/api/ping   →   {"code":0,"msg":"ok","data":{"pong":true,...}}
+```
+
+### 5. 构建前端
+
+```bash
+cd frontend
+npm install            # 受限环境用 npm install --ignore-scripts（esbuild 的 postinstall 会被拦）
+npm run build          # → dist/
+```
+
+单端口部署（推荐演示）：把 `dist/*` 拷到解压后的 `%CATALINA_HOME%\webapps\claimcheck\` 里，访问
+**http://localhost:8080/claimcheck/**。前端用 hash 路由、`base:'./'`，接口前缀按当前页面目录自动拼。
+
+开发模式：`npm run dev` → http://localhost:5173 ，`/api` 由 Vite 代理到 `http://localhost:8080/claimcheck`。
+
+### 6. 第一次核验
+
+1. 点「新建项目」：名称随意，仓库路径填本机一个已存在的目录（例如 `C:\...\tnr-system`），文档路径默认 `README.md`。
+2. 要核对「N 条事件」这类记录数，再填被核验项目的 MySQL 地址、用户名、密码（只存在 `claimcheck.project` 表里，接口返回时密码置空，不写代码库）。
+3. 保存后点「运行核验」→ 出报告。
+
+## 五、接口一览
+
+统一前缀 `/claimcheck/api`，响应体 `{code, msg, data}`，`code=0` 成功；无登录鉴权（本机工具）。
+
+| 方法 | 路径 | 入参 | 出参 |
+|---|---|---|---|
+| GET | `/ping` | — | `{pong, time}` |
+| GET | `/stats/overview` | — | `{projects, runs, claims, confirmed, refuted, unsure, adjudications}` |
+| GET | `/projects` | — | 项目列表（带 `lastRun` 最近一次核验摘要） |
+| POST | `/projects` | `{name, repoPath, docPath, dbUrl, dbUser, dbPassword}` | 新项目 |
+| GET | `/projects/{id}` | — | 单个项目 |
+| PUT | `/projects/{id}` | 同上（`dbPassword` 留空 = 不改） | 更新后的项目 |
+| DELETE | `/projects/{id}` | — | 级联删除其 runs / claims / adjudications |
+| POST | `/projects/{id}/run` | — | 新 `check_run` 汇总 |
+| GET | `/runs?projectId=` | — | 该项目最近 50 次运行 |
+| GET | `/runs/{id}` | — | `{run, claims}`（claims 带 evidence 与 adjudications） |
+| GET | `/runs/{id}/compare` | — | `{status, baselineRunId, added[], removed[], changed[]}`；status ∈ OK / NO_BASELINE / SELF |
+| POST | `/runs/{id}/baseline` | — | 设为项目基线 |
+| DELETE | `/runs/{id}` | — | 删除该次运行（若它是基线则同时清空基线） |
+| POST | `/claims/{id}/adjudicate` | `{decision: FIX_DOC\|FIX_CODE\|ACCEPT\|CONFIRM, note}` | 新的裁决记录 |
+
+## 六、设计取舍
+
+1. **纯 Servlet 而不是 Spring**：一共 5 个 Servlet、3 个 DAO、4 个分析类，依赖只有 3 个 jar。路由用 `@WebServlet` 注解，零魔法，任何一行都能在答辩时讲清。
+2. **三态而非二态**：没有证据时写「存疑」（没配库、没有 OpenAPI 规格、探针异常），不把不确定说成证伪。这比「一律通过/不通过」诚实，也让白名单式的判断有处可放。
+3. **探针只做确定性事实**：只读文件清单与清单文件（pom/package.json）；只认 OpenAPI 规格算接口数；只对数据库跑 `SHOW TABLES` 与 `SELECT COUNT(*)`；**不执行被核验项目的任何代码**。
+4. **`claim_key` 作为跨运行身份**：FILE 用文件名小写，数量类用规则名本身（值变 = 同一条声明的「结论变化」），DATA_COUNT 用 `DATA_COUNT:<noun>`。基线对比按 key 对齐来分「新增/消失/结论变化」。
+5. **证据可定位**：每条证据 `{kind: file|probe, path, line, excerpt, detail}`；`file` 类型都带仓库内相对路径和行号。
+6. **密钥不进仓库**：`db.properties` 已被 gitignore（只提交 `.example`）；被核验项目的数据库密码存 `claimcheck.project`，列表/详情接口把 `dbPassword` 清空，前端只拿到 `hasDb`。
+7. **人工裁决是流程的一部分**：证伪/存疑可以标注 `改文档 / 补代码 / 接受现状 / 确认为真`，追加留痕，不覆盖旧记录。
+
+## 七、已知边界
+
+- 文档里提到的**运行时生成文件**（`%APPDATA%\config.json` 等）和**第三方库内部路径**（`node_modules/...`）会被判不存在，属于误报，用「裁决 = 接受现状」处理。
+- `FILE` 只核对名字/路径后缀，不核对内容描述是否与文件实际功能一致。
+- `ENDPOINT_COUNT` 只认 OpenAPI/Swagger 规格；自然语言接口表格一律存疑。
+- 同一篇文档里同类数量声明只取第一次出现，不处理多处互相矛盾。
+- 被核验仓库遍历时跳过 `node_modules / target / dist / release / tmp / .git / .venv` 等目录。
+
+## 八、许可
+
+课程设计，MIT。核验对象（如 `tnr-system`）只作为演示素材被只读访问，不复制其代码或素材。
