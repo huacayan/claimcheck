@@ -1,0 +1,82 @@
+package com.claimcheck.analyze;
+
+import com.claimcheck.common.BizException;
+import com.claimcheck.common.JsonUtil;
+import com.claimcheck.dao.ClaimDao;
+import com.claimcheck.dao.RunDao;
+import com.claimcheck.model.CheckRun;
+import com.claimcheck.model.Claim;
+import com.claimcheck.model.Project;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.security.MessageDigest;
+import java.util.List;
+
+/** 一次核验：读文档 → 抽声明 → 逐条跑探针 → 落库 → 出汇总 */
+public final class Verifier {
+
+    private Verifier() { }
+
+    public static CheckRun verify(Project project) throws Exception {
+        if (project == null) throw new BizException(404, "项目不存在");
+        Path root = Paths.get(project.repoPath);
+        if (!Files.isDirectory(root)) throw new BizException(400, "仓库路径不存在：" + project.repoPath);
+
+        String rel = (project.docPath == null || project.docPath.isBlank())
+                ? "README.md" : project.docPath.trim().replace('\\', '/');
+        Path doc = root.resolve(rel);
+        if (!Files.isRegularFile(doc)) throw new BizException(400, "文档不存在：" + rel);
+
+        long t0 = System.currentTimeMillis();
+        String text;
+        try {
+            text = new String(Files.readAllBytes(doc), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            throw new BizException(400, "文档读取失败：" + e.getMessage());
+        }
+
+        List<ClaimDraft> drafts = ClaimExtractor.extract(text);
+        RepoContext ctx = new RepoContext(root);
+        RunDao runDao = new RunDao();
+        ClaimDao claimDao = new ClaimDao();
+
+        CheckRun run = new CheckRun();
+        run.projectId = project.projectId;
+        run.docPath = rel;
+        run.docSha256 = sha256(text);
+        run.docChars = text.length();
+        long runId = runDao.insert(run);
+
+        int confirmed = 0, refuted = 0, unsure = 0;
+        for (ClaimDraft d : drafts) {
+            ProbeResult r = Probes.run(ctx, project, d);
+            Claim c = new Claim();
+            c.runId = runId;
+            c.claimKey = d.claimKey;
+            c.ruleId = d.ruleId;
+            c.claimText = d.claimText;
+            c.docLine = d.docLine;
+            c.expected = d.expected;
+            c.actual = r.actual;
+            c.verdict = r.verdict;
+            c.evidenceJson = JsonUtil.GSON.toJson(r.evidence);
+            claimDao.insert(c);
+            if (ProbeResult.CONFIRMED.equals(r.verdict)) confirmed++;
+            else if (ProbeResult.REFUTED.equals(r.verdict)) refuted++;
+            else unsure++;
+        }
+        runDao.finish(runId, drafts.size(), confirmed, refuted, unsure, (int) (System.currentTimeMillis() - t0));
+        return runDao.find(runId);
+    }
+
+    private static String sha256(String s) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] dig = md.digest(s.getBytes(StandardCharsets.UTF_8));
+        StringBuilder sb = new StringBuilder();
+        for (byte b : dig) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+}
