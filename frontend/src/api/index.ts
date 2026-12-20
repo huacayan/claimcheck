@@ -1,0 +1,18 @@
+import http from './request'
+
+export const api: any = {
+  stats: () => http.get('/stats/overview'),
+  projects: () => http.get('/projects'),
+  project: (id: number) => http.get(`/projects/${id}`),
+  createProject: (payload: any) => http.post('/projects', payload),
+  updateProject: (id: number, payload: any) => http.put(`/projects/${id}`, payload),
+  deleteProject: (id: number) => http.delete(`/projects/${id}`),
+  runProject: (id: number) => http.post(`/projects/${id}/run`),
+  runs: (projectId: number) => http.get('/runs', { params: { projectId } }),
+  runDetail: (id: number) => http.get(`/runs/${id}`),
+  compare: (id: number) => http.get(`/runs/${id}/compare`),
+  setBaseline: (id: number) => http.post(`/runs/${id}/baseline`),
+  deleteRun: (id: number) => http.delete(`/runs/${id}`),
+  adjudicate: (claimId: number, decision: string, note: string) =>
+    http.post(`/claims/${claimId}/adjudicate`, { decision, note })
+}
