@@ -53,7 +53,11 @@
           <el-input v-model="form.name" placeholder="例如：TNR 流浪猫救助档案" />
         </el-form-item>
         <el-form-item label="仓库路径（本机绝对路径）">
-          <el-input v-model="form.repoPath" placeholder="C:\Users\...\tnr-system" />
+          <el-input v-model="form.repoPath" placeholder="C:\Users\...\tnr-system">
+            <template #append>
+              <el-button @click="openPicker">选择文件夹</el-button>
+            </template>
+          </el-input>
         </el-form-item>
         <el-form-item label="文档相对路径">
           <el-input v-model="form.docPath" placeholder="README.md" />
@@ -77,6 +81,26 @@
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="pickerVisible" title="选择文件夹" width="580px" append-to-body>
+      <div class="picker-bar">
+        <el-button size="small" :disabled="!pickState.parent" @click="goUp">上级</el-button>
+        <el-button size="small" @click="loadDirs('')">磁盘</el-button>
+        <span class="mono picker-path">{{ pickState.path || '此电脑' }}</span>
+      </div>
+      <div class="picker-list" v-loading="pickState.loading">
+        <div v-for="d in pickState.dirs" :key="d.path" class="picker-item" @click="enterDir(d)">
+          <span class="picker-folder">▸</span>
+          <span class="picker-name">{{ d.name }}</span>
+        </div>
+        <div v-if="!pickState.loading && !pickState.dirs.length" class="hint">这里没有子文件夹</div>
+      </div>
+      <template #footer>
+        <span class="hint picker-hint">点一行进入文件夹，确认后回填路径</span>
+        <el-button @click="pickerVisible = false">取消</el-button>
+        <el-button type="primary" :disabled="!pickState.path" @click="chooseCurrent">选择当前文件夹</el-button>
       </template>
     </el-dialog>
   </div>
@@ -183,4 +207,39 @@ async function remove(p: any) {
 }
 
 onMounted(load)
+
+// ---------- 选择文件夹（浏览本机目录，由后端 /api/fs/dirs 提供） ----------
+const pickerVisible = ref(false)
+const pickState = reactive({ path: '', parent: '', dirs: [] as any[], loading: false })
+
+async function loadDirs(p: string) {
+  pickState.loading = true
+  try {
+    const r = await api.fsDirs(p || '')
+    pickState.path = r.path || ''
+    pickState.parent = r.parent || ''
+    pickState.dirs = r.dirs || []
+  } catch (e: any) {
+    ElMessage.error(e.message || '读取目录失败')
+    if (p) await loadDirs('')
+  } finally {
+    pickState.loading = false
+  }
+}
+
+function openPicker() {
+  pickerVisible.value = true
+  loadDirs(form.repoPath || '')
+}
+function enterDir(d: any) {
+  loadDirs(d.path)
+}
+function goUp() {
+  if (pickState.parent) loadDirs(pickState.parent)
+}
+function chooseCurrent() {
+  if (!pickState.path) { ElMessage.warning('请先进入一个文件夹'); return }
+  form.repoPath = pickState.path
+  pickerVisible.value = false
+}
 </script>

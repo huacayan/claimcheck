@@ -14,5 +14,6 @@ export const api: any = {
   setBaseline: (id: number) => http.post(`/runs/${id}/baseline`),
   deleteRun: (id: number) => http.delete(`/runs/${id}`),
   adjudicate: (claimId: number, decision: string, note: string) =>
-    http.post(`/claims/${claimId}/adjudicate`, { decision, note })
+    http.post(`/claims/${claimId}/adjudicate`, { decision, note }),
+  fsDirs: (path: string) => http.get('/fs/dirs', { params: { path } })
 }
