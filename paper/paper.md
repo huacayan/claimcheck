@@ -2,7 +2,7 @@
 
 ## 摘要
 
-AI 辅助编程让“代码和文档一起产出”成为常态，但文档中的功能宣称、数量统计、文件路径和脚本命令并不总是与代码仓库一致。本文设计并实现 ClaimCheck：一个面向本地代码仓库的文档声明核验系统。系统从 Markdown 文档中按 8 类规则抽取可验证声明，为每类声明配置确定性探针（文件清单、依赖清单、SQL 建表语句、源码标识、OpenAPI 规格、被核验项目数据库的 COUNT 查询），给出“证实 / 证伪 / 存疑”三态结论与可定位证据，并支持人工裁决与基线对比。以真实项目 README（20 733 字符）为样本的一次核验得到 47 条声明，其中证实 34 条、证伪 12 条、存疑 1 条，发现文档声称的 607 个 jar 实际只有 68 个、6 个 `.bat` 脚本不存在、四组数据库记录数与实际情况不符等真实问题。系统前端采用 Vue 3 + Element Plus + ECharts，后端采用纯 Jakarta Servlet 6 + JDBC + Gson，数据库为 MySQL 8/9。
+AI 辅助编程让“代码和文档一起产出”成为常态，但文档中的功能宣称、数量统计、文件路径和脚本命令并不总是与代码仓库一致。本文设计并实现 ClaimCheck：一个面向本地代码仓库的文档声明核验系统。系统从 Markdown 文档中按 8 类规则抽取可验证声明，为每类声明配置确定性探针（文件清单、依赖清单、SQL 建表语句与 INSERT 种子行数、源码标识、OpenAPI 规格、被核验项目数据库的 COUNT 查询），给出“证实 / 证伪 / 存疑”三态结论与可定位证据，并支持人工裁决与基线对比。以真实项目 README（20 733 字符）为样本的一次核验得到 47 条声明，其中证实 38 条、证伪 8 条、存疑 1 条，发现文档声称的 607 个 jar 实际只有 68 个、6 个 `.bat` 脚本不存在等真实问题。系统前端采用 Vue 3 + Element Plus + ECharts，后端采用纯 Jakarta Servlet 6 + JDBC + Gson，数据库为 MySQL 8/9。
 
 **关键词**：文档一致性；声明核验；确定性探针；证据定位；三态判定；Jakarta Servlet
 
@@ -27,7 +27,7 @@ AI 辅助编程让“代码和文档一起产出”成为常态，但文档中�
 ### 1.3 本文工作
 
 1. 定义了 8 类可验证声明（FILE、JAR_COUNT、TABLE_COUNT、ENDPOINT_COUNT、DATA_COUNT、NPM_SCRIPT、ROLE、TECH）及其抽取规则和跨运行身份键（claim_key）。
-2. 为每类声明实现了确定性探针：只读文件系统、只读依赖清单与建表语句、只读被核验项目数据库的 `SHOW TABLES` 与 `SELECT COUNT(*)`，不执行被核验项目的代码。
+2. 为每类声明实现了确定性探针：只读文件系统、只读依赖清单与建表语句、在种子脚本里数 `INSERT INTO` 的元组、只读被核验项目数据库的 `SHOW TABLES` 与 `SELECT COUNT(*)`，不执行被核验项目的代码。
 3. 提出“证实 / 证伪 / 存疑”三态判定口径：拿不到确定性证据时输出存疑，不猜测。
 4. 实现单页 Web 系统：项目登记、核验报告、证据展示、人工裁决（改文档 / 补代码 / 接受现状 / 确认为真）、基线对比（新增 / 消失 / 结论变化）。
 5. 以真实仓库 tnr-system 的 README 为样本完成验证，并构造小样例验证基线对比的正确性。
@@ -103,7 +103,7 @@ AI 辅助编程让“代码和文档一起产出”成为常态，但文档中�
 | JAR_COUNT | 统计 `**/lib/**.jar` 数量与字节数 | 数量相等 → CONFIRMED；不等 → REFUTED（actual = 实际个数） |
 | TABLE_COUNT | 扫所有 `.sql` 的 `CREATE TABLE`，按表名去重，记录 文件:行号 | 数量相等 → CONFIRMED；不等 → REFUTED |
 | ENDPOINT_COUNT | 只认 OpenAPI/Swagger 规格文件（JSON 里数 HTTP 方法键；YAML 里数方法行） | 无规格 → UNSURE；有规格则比较数量 |
-| DATA_COUNT | 用项目配置连 MySQL：`SHOW TABLES` 找候选表，`SELECT COUNT(*)` | 行数相等 → CONFIRMED；不等 → REFUTED；未配库/找不到表/连接失败 → UNSURE |
+| DATA_COUNT | 先在仓库 `.sql` 里数 `INSERT INTO <表>` 的元组（种子脚本）；没有种子脚本时才用项目配置连 MySQL：`SHOW TABLES` 找候选表，`SELECT COUNT(*)` | 种子行数或在线行数相等 → CONFIRMED；不等 → REFUTED；两种数据源都取不到 → UNSURE。有种子时另附在线库 COUNT 作参考 |
 | NPM_SCRIPT | 全部 `package.json` 的 `scripts` 中按脚本名查找 | 找到 → CONFIRMED（actual=实际命令）；package.json 存在但无此脚本 → REFUTED |
 | ROLE | 在代码文件（.java/.ts/.js/.vue/.sql/.py/.xml/.properties/.kt，排除 md）里按独立词、大小写敏感搜索 | 找到 → CONFIRMED（附 文件:行号）；找不到 → REFUTED |
 | TECH | 前端查 `package.json` 的 dependencies/devDependencies，后端查 `pom.xml` 文本，Python 查 requirements/pyproject，Docker 查 Dockerfile | 命中 → CONFIRMED（版本或文件行号）；有清单但无该依赖 → REFUTED；无清单 → UNSURE |
@@ -207,17 +207,18 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 | 指标 | 值 |
 |---|---|
 | 声明总数 | 47 |
-| 证实 | 34 |
-| 证伪 | 12 |
+| 证实 | 38 |
+| 证伪 | 8 |
 | 存疑 | 1 |
-| 用时 | 1 441 ms |
+| 用时 | 919 ms |
 
 证伪条目中发现的实际不一致：
 
 1. **jar 数量**：文档写 `607 个 jar`，探针在 `lib` 目录数到 **68 个**（约 21 MB）。
 2. **6 个脚本文件不存在**：`reset-db.bat`、`build-all.bat`、`start-backend.bat`、`start.bat`、`build.bat`、`start-frontend.bat` 均被 README 目录树罗列，但仓库根目录里一个都没有。
-3. **数据库记录数**：文档写 `15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号`，探针执行 `SELECT COUNT(*)` 得到 **19 只 / 39 条 / 10 名 / 7 个**。
-4. 另有一条 `client.mjs` 被抽取为文件声明，实为 `node_modules` 内 vite 文件，探针按项目文件判为不存在——属于已知误报，可用裁决「接受现状」处理。
+3. 另有一条 `client.mjs` 被抽取为文件声明，实为 `node_modules` 内 vite 文件，探针按项目文件判为不存在——属于已知误报，可用裁决「接受现状」处理。
+
+需要说明的是 DATA_COUNT：文档写 `灌完后：15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号`，这是对种子数据规模的陈述。探针据此去数 `sql/data.sql` 的 `INSERT INTO` 元组（cat 15、event 41、volunteer 6）和 `schema.sql` 的 `sys_user`（3），四条全部证实；同时在证据里附上在线库 `SELECT COUNT(*)` 的结果（19 / 39 / 10 / 7），并注明“可能已被后续操作修改，仅作参考”。这个数据源的选择是必要的：早期版本直接对在线库做 COUNT，把用户后来改过的库当成文档错误，属于误判。
 
 存疑 1 条：`45 个接口` —— 仓库没有 OpenAPI/Swagger 规格，接口清单是自然语言表格，探针拒绝猜测。
 
@@ -235,14 +236,14 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ### 5.4 边界与人工裁决
 
-- 负向用例：无论文库 vs 有库两种配置，DATA_COUNT 分别返回 UNSURE 与 CONFIRMED/REFUTED。
+- 数据源边界：有种子脚本时 DATA_COUNT 按 `INSERT` 元组判定（在线库只作参考证据）；无种子脚本且未配数据库时返回 UNSURE。
 - 无 package.json 时 NPM_SCRIPT 与前端 TECH 判 UNSURE；有 package.json 但在 scripts/依赖中缺失时判 REFUTED。
 - 人工裁决接口 `POST /api/claims/{id}/adjudicate` 追加记录；报告页每条声明可多次裁决并全部展示。
-- 重复运行同一文档：除耗时外，三态分布完全一致（47/34/12/1），验证探针的确定性。
+- 重复运行同一文档：除耗时外，三态分布完全一致（47/38/8/1），验证探针的确定性。
 
 ### 5.5 性能
 
-一次核验（47 条声明，含 4 次数据库 COUNT 查询）耗时约 1.4 秒；`RepoContext` 一次遍历即可被所有探针复用，`tnr-system` 仓库（排除 node_modules/target 后）遍历约 0.1 秒。前端报告页首屏渲染 < 1 秒。
+一次核验（47 条声明，含 4 次种子脚本计数与 4 次在线库 COUNT 查询）耗时约 0.9 秒；`RepoContext` 一次遍历即可被所有探针复用，`tnr-system` 仓库（排除 node_modules/target 后）遍历约 0.1 秒。前端报告页首屏渲染 < 1 秒。
 
 ---
 
@@ -268,12 +269,13 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ### 7.1 已完成的工作
 
-本文围绕“文档声称与代码事实是否一致”这一问题，完成了从声明分类、规则抽取、确定性探针、三态判定、证据模型到基线对比与人工裁决的闭环系统，并在真实项目 README 上验证出 12 条确实存在的不一致。系统只使用 Servlet、JDBC、Gson 与原生 SQL，全部逻辑透明、可逐行讲解。
+本文围绕“文档声称与代码事实是否一致”这一问题，完成了从声明分类、规则抽取、确定性探针、三态判定、证据模型到基线对比与人工裁决的闭环系统，并在真实项目 README 上验证出 8 条确实存在的不一致。系统只使用 Servlet、JDBC、Gson 与原生 SQL，全部逻辑透明、可逐行讲解。
 
 ### 7.2 局限
 
 - 只覆盖 8 类可机检的声明；描述性、功能性的文字（如“支持三角色权限”中的“权限”语义）不在覆盖范围。
 - 文件类声明只验证存在性与路径，不验证文件内容是否与描述相符。
+- 种子数据行数（DATA_COUNT）对照的是 `sql/data.sql` 的 INSERT 元组；若文档描述的是运行一段时间后的库规模，该口径会把正常增长判成不符。在线库行数在证据里只作参考。
 - 接口数量依赖 OpenAPI 规格，没有规格的项目只能给存疑。
 - 存在已知误报：文档中提到的运行时文件、第三方库内部路径会被判不存在，需要人工裁决。
 
@@ -286,4 +288,4 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ---
 
-*本文所述系统与数据均来自本机实际运行结果：样本核验 47 条声明（证实 34 / 证伪 12 / 存疑 1，1 441 ms）；样例仓库基线对比 新增 1 / 变化 1。*
+*本文所述系统与数据均来自本机实际运行结果：样本核验 47 条声明（证实 38 / 证伪 8 / 存疑 1，919 ms）；样例仓库基线对比 新增 1 / 变化 1。*

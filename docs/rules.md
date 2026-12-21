@@ -8,7 +8,7 @@
 | `JAR_COUNT` | `607 个 jar` | 数仓库里 `**/lib/**.jar` 的数量与总大小 | 数量相等即证实；不等即证伪，actual 写实际数量与 MB |
 | `TABLE_COUNT` | `5 张（数据）表` | 扫所有 `.sql` 的 `CREATE TABLE`，按表名去重 | 数量相等即证实；不等即证伪，证据给出每张表的 `文件:行号` |
 | `ENDPOINT_COUNT` | `45 个接口` | 只认 `openapi*.json/yaml`、`swagger*.json` 等机器可读规格，数 paths 下的 HTTP 方法 | 有规格就比数量；**没有规格一律存疑**（自然语言接口表格不算契约） |
-| `DATA_COUNT` | `15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号` | 用项目配置的 MySQL 连接，`SHOW TABLES` 找候选表，`SELECT COUNT(*)` | 行数相等即证实；不等即证伪；未配库、找不到表、连不上 → 存疑 |
+| `DATA_COUNT` | `15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号` | 先在仓库 `.sql` 里数 `INSERT INTO <表>` 的元组（种子脚本，应对照“灌完后 N 条”这类说法）；没有种子脚本时才用项目配置的 MySQL，`SHOW TABLES` 找候选表，`SELECT COUNT(*)` | 种子行数或在线行数相等即证实；不等即证伪；两种数据源都取不到 → 存疑。有种子时另附在线库 COUNT 作参考证据 |
 | `NPM_SCRIPT` | `npm run dev` | 读 `package.json` 的 `scripts` | 存在即证实并附实际命令；有 package.json 但没这个脚本即证伪；没有 package.json → 存疑 |
 | `ROLE` | `ADMIN`、`ZONE_ADMIN`、`VOLUNTEER` | 在源码（.java/.ts/.vue/.sql/...，跳过 md 与 docs）里找大小写敏感的独立词 | 任意一处出现即证实（附 `文件:行号`）；找不到即证伪 |
 | `TECH` | `Vue 3`、`Element Plus`、`MySQL`、`Gson`、`Tomcat 11`、`Jakarta Servlet` | 前端看 `package.json` 的 dependencies/devDependencies；后端看 `pom.xml`；Python 看 `requirements.txt`/`pyproject.toml`；Docker 看 Dockerfile | 找到即证实并附版本/文件行号；依赖清单存在但没这个依赖即证伪；没有清单 → 存疑 |
@@ -56,4 +56,5 @@
 - `STARTUP.BAT` 等 Tomcat 自带脚本名被排除，不进声明。
 - `FILE` 只做名字/路径后缀匹配，不校验文件内容是否与描述一致。
 - `ENDPOINT_COUNT` 依赖 OpenAPI 规格，没有规格的项目只能给存疑。
+- `DATA_COUNT` 优先对照仓库里的 `.sql` 种子脚本（`INSERT INTO` 元组数），在线库的行数只作参考证据；否则用户平时操作数据库会把正常增长误判成文档错误。若文档描述的是运行一段时间后的库规模，种子口径也可能判成不符。
 - 同一类数量声明在一篇文档里只认第一次出现，不处理多处互相矛盾的情况。

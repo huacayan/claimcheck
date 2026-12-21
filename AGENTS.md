@@ -62,5 +62,6 @@ stop.bat         # 停止 Tomcat
 - Windows PowerShell 5.1 用管道喂 UTF-8 SQL 会乱码，建库用 `cmd /c "... < schema.sql"` 或 `--default-character-set=utf8mb4`。
 - 本机受限环境里 `~/.m2` 不可写：用 `-Dmaven.repo.local=lib`（lib 目录为离线仓库，已 gitignore）；`npm install` 要加 `--ignore-scripts`；`npm run build` 需要放行 esbuild 子进程。
 - 前端生产环境 API 前缀按当前页面目录拼（`resolveBaseURL()`），部署上下文变 `/claimcheck/` 也能用；开发期走 Vite 代理。
-- 不要把 `README` 里声称的命令写死在代码里；演示文案要跟 `paper/paper.md` 的数字一致（47 条 / 34 证实 / 12 证伪 / 1 存疑）。
-- 修改 `ClaimExtractor` 后，用 tnr-system 的 README 回归一遍（`POST /api/projects/1/run`），确认三态分布仍是 34/12/1。
+- 不要把 `README` 里声称的命令写死在代码里；演示文案要跟 `paper/paper.md` 的数字一致（47 条 / 38 证实 / 8 证伪 / 1 存疑）。
+- 修改 `ClaimExtractor` 后，用 tnr-system 的 README 回归一遍（`POST /api/projects/1/run`），确认三态分布仍是 38/8/1。
+- `DATA_COUNT` 的口径：先数仓库 `.sql` 的 `INSERT INTO` 元组（“灌完后 N 条”说的是种子脚本），在线库 `COUNT(*)` 只作参考证据；不要把在线库当主判定源，用户会改库。

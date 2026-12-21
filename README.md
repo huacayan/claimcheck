@@ -16,23 +16,24 @@
 - **标识类**：角色 `ADMIN / ZONE_ADMIN / VOLUNTEER`
 - **技术栈类**：`Vue 3`、`Element Plus`、`MySQL`、`Gson`
 
-ClaimCheck 对每一类声明配一个**确定性探针**（数文件、解析 `pom.xml`/`package.json`、正则扫 `CREATE TABLE`、连库 `SELECT COUNT(*)`、在源码里搜角色标识），
+ClaimCheck 对每一类声明配一个**确定性探针**（数文件、解析 `pom.xml`/`package.json`、正则扫 `CREATE TABLE` 与 `INSERT` 种子行数、连库 `SELECT COUNT(*)`、在源码里搜角色标识），
 每条结论都带证据（仓库内相对路径、行号、实际值），**拿不到证据就写存疑，不猜、不编**。
 
 一条真实核验结果（对本机 `tnr-system` 的 `README.md`，2 万字）：
 
 ```
-核验 #2  47 条声明  证实 34 / 证伪 12 / 存疑 1  用时 1441 ms
+核验 #8  47 条声明  证实 38 / 证伪 8 / 存疑 1  用时 919 ms
 ```
 
-证伪的 12 条里有这些真实问题：
+证伪的 8 条里有这些真实问题：
 
 | 文档声称 | 探针实查 | 证据 |
 |---|---|---|
 | `lib/` 离线库有 **607 个 jar** | **68 个**（21 MB） | `backend/lib/**/*.jar` |
 | 根目录有 6 个 `.bat`（reset-db / build-all / start-backend / start / build / start-frontend） | **6 个都不存在** | 仓库文件清单 |
-| `15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号` | **19 只 / 39 条 / 10 名 / 7 个** | `SELECT COUNT(*) FROM …` |
 | `client.mjs`（vite 内部文件） | 不是项目文件 | 边界/误报，可人工裁决 |
+
+证实里有 `sql/data.sql` 的种子行数：文档写「灌完后 15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号」，探针去数 `INSERT INTO` 的元组，正好 15 / 41 / 6 / 3，四条全证实；证据里另附当前在线库的 `COUNT(*)` 作参考（19 只 / 39 条 / 10 名 / 7 个，已被后续操作改过，不影响判定）。
 
 存疑 1 条：`45 个接口` —— 仓库没有 OpenAPI 规格，接口清单是自然语言表格，无法机器核对。
 

@@ -38,7 +38,7 @@
 4. 对每条声明调用对应探针：
    - 文件系统探针（FILE、JAR_COUNT、TABLE_COUNT、NPM_SCRIPT、ROLE、TECH）
    - 接口契约探针（ENDPOINT_COUNT：只认 OpenAPI/Swagger 机器可读规格）
-   - 数据库探针（DATA_COUNT：连被核验项目自己的库 `SELECT COUNT(*)`）
+   - 数据探针（DATA_COUNT：优先数仓库 `.sql` 的 `INSERT INTO` 种子元组数，没有种子脚本才连被核验项目自己的库 `SELECT COUNT(*)`）
 5. `claim` 表逐条写入 verdict / actual / evidence_json，回填 `check_run` 四个计数
 6. 前端 `GET /api/runs/{id}` 拉报告；`GET /api/runs/{id}/compare` 与项目基线对比
 
