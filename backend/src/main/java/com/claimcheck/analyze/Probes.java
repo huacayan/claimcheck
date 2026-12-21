@@ -175,10 +175,6 @@ public final class Probes {
     private static ProbeResult dataCount(RepoContext ctx, Project p, ClaimDraft d) {
         int expected = parseInt(d.expected, -1);
         String noun = d.claimKey.substring("DATA_COUNT:".length());
-        if (p.dbUrl == null || p.dbUrl.isBlank()) {
-            return ProbeResult.unsure("未配置数据库").ev("probe", null, null, null,
-                    "项目没有配置数据库连接，无法核对库里的记录数");
-        }
         List<String> candidates = switch (noun) {
             case "cat" -> List.of("cat", "cats");
             case "event" -> List.of("event", "events");
@@ -186,16 +182,141 @@ public final class Probes {
             case "account" -> List.of("sys_user", "user", "users", "account");
             default -> List.of(noun);
         };
+
+        // 1) 优先对照种子脚本：文档里的“灌完后 N 条”说的是 data.sql 的结果，不是随时会变的在线库
+        SeedHit seed = findSeedCount(ctx, candidates);
+        LiveHit live = liveCount(p, candidates);
+        if (seed != null) {
+            String actual = seed.count + unitOf(noun);
+            ProbeResult r = seed.count == expected ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
+            r.ev("file", seed.file, seed.line, "INSERT INTO " + seed.table,
+                    "种子脚本里 INSERT INTO " + seed.table + " 共 " + seed.count + " 行；文档说“灌完后 N 条”应对照这里，而不是当前在线库");
+            if (live != null) {
+                r.ev("probe", null, null, "SELECT COUNT(*) FROM " + live.table + " -> " + live.count,
+                        "当前在线库实际 " + live.count + " 行（可能已被后续操作修改，仅作参考）");
+            }
+            return r;
+        }
+
+        // 2) 仓库没有种子脚本时，才看在线库
+        if (live != null) {
+            String actual = live.count + unitOf(noun);
+            ProbeResult r = live.count == expected ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
+            r.ev("probe", null, null, "SELECT COUNT(*) FROM " + live.table + " -> " + live.count,
+                    "在 " + live.url + " 执行计数，表 " + live.table + " 实际 " + live.count + " 行");
+            return r;
+        }
+        if (p.dbUrl == null || p.dbUrl.isBlank()) {
+            return ProbeResult.unsure("无可核数据源").ev("probe", null, null, null,
+                    "仓库里没有可解析的 INSERT 种子脚本，项目也没有配置数据库连接，无法核对记录数");
+        }
+        return ProbeResult.unsure("未取到记录数").ev("probe", null, null, null,
+                "仓库里没有可解析的 INSERT 种子脚本，连接 " + p.dbUrl.replaceAll("\\?.*$", "") + " 也没有取到表与行数");
+    }
+
+    private static final class SeedHit {
+        String table;
+        int count;
+        String file;
+        int line;
+    }
+
+    private static final class LiveHit {
+        String table;
+        int count;
+        String url;
+    }
+
+    /** 在仓库的 .sql 文件里找 INSERT INTO 目标表，数种子行数（按元组计） */
+    private static SeedHit findSeedCount(RepoContext ctx, List<String> candidates) {
+        for (String f : ctx.files()) {
+            if (!f.toLowerCase().endsWith(".sql")) continue;
+            String text = ctx.read(f);
+            if (text == null) continue;
+            for (String cand : candidates) {
+                Pattern start = Pattern.compile("(?is)INSERT\\s+INTO\\s+`?" + Pattern.quote(cand)
+                        + "`?\\s*(?:\\([^)]*\\))?\\s*VALUES");
+                Matcher m = start.matcher(text);
+                int total = 0;
+                int firstLine = -1;
+                while (m.find()) {
+                    int valuesStart = m.end();
+                    int end = findStatementEnd(text, valuesStart);
+                    total += countTuples(text, valuesStart, end);
+                    if (firstLine < 0) firstLine = 1 + countLines(text, m.start());
+                }
+                if (total > 0) {
+                    SeedHit h = new SeedHit();
+                    h.table = cand;
+                    h.count = total;
+                    h.file = f;
+                    h.line = firstLine;
+                    return h;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 从 SQL 文本的 start 位置起找语句结束分号（跳过单引号字符串与 -- 行注释） */
+    private static int findStatementEnd(String text, int start) {
+        boolean quote = false;
+        for (int i = start; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (quote) {
+                if (ch == '\'') {
+                    if (i + 1 < text.length() && text.charAt(i + 1) == '\'') i++;
+                    else quote = false;
+                }
+                continue;
+            }
+            if (ch == '\'') { quote = true; continue; }
+            if (ch == '-' && i + 1 < text.length() && text.charAt(i + 1) == '-') {
+                while (i < text.length() && text.charAt(i) != '\n') i++;
+                continue;
+            }
+            if (ch == ';') return i;
+        }
+        return text.length();
+    }
+
+    /** 统计 VALUES 之后的顶层括号（元组）数量 */
+    private static int countTuples(String text, int start, int end) {
+        boolean quote = false;
+        int depth = 0;
+        int count = 0;
+        for (int i = start; i < end; i++) {
+            char ch = text.charAt(i);
+            if (quote) {
+                if (ch == '\'') {
+                    if (i + 1 < end && text.charAt(i + 1) == '\'') i++;
+                    else quote = false;
+                }
+                continue;
+            }
+            if (ch == '\'') { quote = true; continue; }
+            if (ch == '-' && i + 1 < end && text.charAt(i + 1) == '-') {
+                while (i < end && text.charAt(i) != '\n') i++;
+                continue;
+            }
+            if (ch == '(') {
+                if (depth == 0) count++;
+                depth++;
+            } else if (ch == ')' && depth > 0) {
+                depth--;
+            }
+        }
+        return count;
+    }
+
+    private static LiveHit liveCount(Project p, List<String> candidates) {
+        if (p.dbUrl == null || p.dbUrl.isBlank()) return null;
         String url = p.dbUrl.trim();
         if (!url.toLowerCase().contains("allowpublickeyretrieval")) {
             url += (url.contains("?") ? "&" : "?") + "allowPublicKeyRetrieval=true&useSSL=false";
         }
-        if (!url.toLowerCase().contains("servertimezone")) {
-            url += "&serverTimezone=Asia/Shanghai";
-        }
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-        } catch (ClassNotFoundException ignored) { }
+        if (!url.toLowerCase().contains("servertimezone")) url += "&serverTimezone=Asia/Shanghai";
+        try { Class.forName("com.mysql.cj.jdbc.Driver"); } catch (ClassNotFoundException ignored) { }
         try (Connection c = DriverManager.getConnection(url,
                 p.dbUser == null ? "" : p.dbUser, p.dbPassword == null ? "" : p.dbPassword)) {
             Set<String> tables = new LinkedHashSet<>();
@@ -209,22 +330,17 @@ public final class Probes {
                     if (t.equalsIgnoreCase(cand)) { table = t; break outer; }
                 }
             }
-            if (table == null) {
-                return ProbeResult.unsure("库里找不到对应表").ev("probe", null, null, null,
-                        "库里没有与「" + noun + "」对应的表（候选：" + String.join("/", candidates) + "；现有表：" + tables + "）");
-            }
+            if (table == null) return null;
             try (Statement st = c.createStatement(); ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM `" + table + "`")) {
                 rs.next();
-                int count = rs.getInt(1);
-                String actual = count + unitOf(noun);
-                ProbeResult r = count == expected ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
-                r.ev("probe", null, null, "SELECT COUNT(*) FROM " + table + " → " + count,
-                        "在 " + url.replaceAll("\\?.*$", "") + " 执行计数，表 " + table + " 实际 " + count + " 行");
-                return r;
+                LiveHit h = new LiveHit();
+                h.table = table;
+                h.count = rs.getInt(1);
+                h.url = url.replaceAll("\\?.*$", "");
+                return h;
             }
         } catch (Exception e) {
-            return ProbeResult.unsure("连接数据库失败").ev("probe", null, null, null,
-                    "连接 " + url.replaceAll("\\?.*$", "") + " 失败：" + e.getMessage());
+            return null;
         }
     }
 
