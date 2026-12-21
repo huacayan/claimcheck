@@ -55,7 +55,7 @@
         <el-form-item label="仓库路径（本机绝对路径）">
           <el-input v-model="form.repoPath" placeholder="C:\Users\...\tnr-system">
             <template #append>
-              <el-button @click="openPicker">选择文件夹</el-button>
+              <el-button :loading="picking" @click="pickNative">选择文件夹…</el-button>
             </template>
           </el-input>
         </el-form-item>
@@ -208,9 +208,25 @@ async function remove(p: any) {
 
 onMounted(load)
 
-// ---------- 选择文件夹（浏览本机目录，由后端 /api/fs/dirs 提供） ----------
+// ---------- 选择文件夹 ----------
+// 主路径：调后端弹 Windows 系统文件夹选择框（返回绝对路径）；
+// 弹不出来（后端不在交互桌面会话、非 Windows）时退回下面的网页内目录浏览弹窗。
 const pickerVisible = ref(false)
+const picking = ref(false)
 const pickState = reactive({ path: '', parent: '', dirs: [] as any[], loading: false })
+
+async function pickNative() {
+  picking.value = true
+  try {
+    const r = await api.fsPick(form.repoPath || '')
+    if (r && r.path) form.repoPath = r.path
+  } catch (e: any) {
+    ElMessage.warning('系统对话框没弹出来，已改用网页内目录浏览')
+    openPicker()
+  } finally {
+    picking.value = false
+  }
+}
 
 async function loadDirs(p: string) {
   pickState.loading = true

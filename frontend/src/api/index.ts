@@ -15,5 +15,6 @@ export const api: any = {
   deleteRun: (id: number) => http.delete(`/runs/${id}`),
   adjudicate: (claimId: number, decision: string, note: string) =>
     http.post(`/claims/${claimId}/adjudicate`, { decision, note }),
-  fsDirs: (path: string) => http.get('/fs/dirs', { params: { path } })
+  fsDirs: (path: string) => http.get('/fs/dirs', { params: { path } }),
+  fsPick: (initialPath: string) => http.post('/fs/pick', { initialPath }, { timeout: 0 })
 }

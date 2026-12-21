@@ -41,7 +41,7 @@ ClaimCheck 对每一类声明配一个**确定性探针**（数文件、解析 `
 
 | 能力 | 说明 | 前端入口 |
 |---|---|---|
-| 项目登记 | 本地仓库路径（弹窗「选择文件夹」直接浏览本机目录选）+ 文档相对路径 + 可选数据库连接（用于核对记录数） | `#/projects` 新建/编辑弹窗 |
+| 项目登记 | 本地仓库路径（「选择文件夹…」由本机后端弹 Windows 系统文件夹选择框；弹不出时自动退回网页内目录浏览）+ 文档相对路径 + 可选数据库连接（用于核对记录数） | `#/projects` 新建/编辑弹窗 |
 | 一次核验 | 抽声明 → 逐条探针 → 写库 → 汇总三态计数 | 点「运行核验」 |
 | 报告页 | 三态统计卡片 + 环形图；按 已证实/证伪/存疑 过滤；每条声明一张卡片（原文、期望、实查、证据、行号） | `#/runs/:id` |
 | 人工裁决 | `改文档` / `补代码` / `接受现状` / `确认为真` + 备注，追加留痕 | 每条声明的「裁决」按钮 |
@@ -159,7 +159,8 @@ npm run build          # → dist/
 | 方法 | 路径 | 入参 | 出参 |
 |---|---|---|---|
 | GET | `/ping` | — | `{pong, time}` |
-| GET | `/fs/dirs` | `path`（可选，空则列磁盘根） | `{path, parent, dirs:[{name, path}]}`，供「选择文件夹」弹窗浏览本机目录 |
+| GET | `/fs/dirs` | `path`（可选，空则列磁盘根） | `{path, parent, dirs:[{name, path}]}`，网页内目录浏览（备选） |
+| POST | `/fs/pick` | `{initialPath}` | `{path}`（用户取消为 null）。后端调 Windows Shell 文件夹选择框，只在本机交互桌面的 Tomcat 里有效 |
 | GET | `/stats/overview` | — | `{projects, runs, claims, confirmed, refuted, unsure, adjudications}` |
 | GET | `/projects` | — | 项目列表（带 `lastRun` 最近一次核验摘要） |
 | POST | `/projects` | `{name, repoPath, docPath, dbUrl, dbUser, dbPassword}` | 新项目 |

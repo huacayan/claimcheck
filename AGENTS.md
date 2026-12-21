@@ -65,3 +65,4 @@ stop.bat         # 停止 Tomcat
 - 不要把 `README` 里声称的命令写死在代码里；演示文案要跟 `paper/paper.md` 的数字一致（47 条 / 38 证实 / 8 证伪 / 1 存疑）。
 - 修改 `ClaimExtractor` 后，用 tnr-system 的 README 回归一遍（`POST /api/projects/1/run`），确认三态分布仍是 38/8/1。
 - `DATA_COUNT` 的口径：先数仓库 `.sql` 的 `INSERT INTO` 元组（“灌完后 N 条”说的是种子脚本），在线库 `COUNT(*)` 只作参考证据；不要把在线库当主判定源，用户会改库。
+- 「选择文件夹…」的主路径是后端 `POST /api/fs/pick`，用 `powershell.exe Shell.Application.BrowseForFolder` 弹系统文件夹选择框；失败/非 Windows 时前端自动退回 `GET /api/fs/dirs` 的网页内目录浏览。注意：**由 Agent 沙箱拉起的 Tomcat 无法创建 powershell 子进程（CreateProcess error=5）**，只有用户自己双击 `start.bat` 在交互桌面会话中启动时系统框才能弹出来。
