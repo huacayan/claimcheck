@@ -16,5 +16,6 @@ export const api: any = {
   adjudicate: (claimId: number, decision: string, note: string) =>
     http.post(`/claims/${claimId}/adjudicate`, { decision, note }),
   fsDirs: (path: string) => http.get('/fs/dirs', { params: { path } }),
+  fsInspect: (path: string) => http.get('/fs/inspect', { params: { path } }),
   fsPick: (initialPath: string) => http.post('/fs/pick', { initialPath }, { timeout: 0 })
 }

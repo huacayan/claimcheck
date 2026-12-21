@@ -219,12 +219,41 @@ async function pickNative() {
   picking.value = true
   try {
     const r = await api.fsPick(form.repoPath || '')
-    if (r && r.path) form.repoPath = r.path
+    if (r && r.path) {
+      form.repoPath = r.path
+      applyRepoInfo(r.repo)
+    }
   } catch (e: any) {
     ElMessage.warning('系统对话框没弹出来，已改用网页内目录浏览')
     openPicker()
   } finally {
     picking.value = false
+  }
+}
+
+/** 把后端识别出的仓库信息回填到表单；识别不到的字段保持原样。 */
+function applyRepoInfo(repo: any) {
+  if (!repo || !repo.ok) return
+  const filled: string[] = []
+  if (repo.name) {
+    form.name = repo.name
+    filled.push('项目名称')
+  }
+  if (repo.docPath) {
+    form.docPath = repo.docPath
+    filled.push('文档路径')
+  }
+  if (repo.dbUrl) {
+    form.dbUrl = repo.dbUrl
+    if (repo.dbUser) form.dbUser = repo.dbUser
+    if (repo.dbPassword) form.dbPassword = repo.dbPassword
+    filled.push('数据库连接')
+  }
+  if (filled.length) {
+    ElMessage.success('已自动识别并填写：' + filled.join('、'))
+  }
+  if (repo.tech && repo.tech.length) {
+    ElMessage.info('检测到技术栈：' + repo.tech.join(' / '))
   }
 }
 
@@ -257,5 +286,7 @@ function chooseCurrent() {
   if (!pickState.path) { ElMessage.warning('请先进入一个文件夹'); return }
   form.repoPath = pickState.path
   pickerVisible.value = false
+  // 网页内目录浏览这条兜底路径也要自动识别
+  api.fsInspect(pickState.path).then(applyRepoInfo).catch(() => { })
 }
 </script>

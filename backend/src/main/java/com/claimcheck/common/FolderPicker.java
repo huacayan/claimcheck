@@ -33,8 +33,12 @@ public final class FolderPicker {
     private static final int SLOT_SET_OK_LABEL = 18;
     private static final int SLOT_GET_RESULT = 20;
 
-    /** IShellItem 的 vtable 槽位。 */
-    private static final int ITEM_GET_DISPLAY_NAME = 2;
+    /**
+     * IShellItem 的 vtable 槽位。
+     * IShellItem 继承 IUnknown（QueryInterface / AddRef / Release 占槽 0-2），
+     * 然后才是 BindToHandler(3) / GetParent(4) / GetDisplayName(5) / GetAttributes(6) / Compare(7)。
+     */
+    private static final int ITEM_GET_DISPLAY_NAME = 5;
 
     private static final int CLSCTX_INPROC_SERVER = 1;
     private static final int COINIT_APARTMENTTHREADED = 0x2;
