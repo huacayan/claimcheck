@@ -282,6 +282,8 @@ public final class FolderPicker {
             } finally {
                 dialogOpen = false;
             }
+            java.util.logging.Logger.getLogger("ClaimCheck.Fs")
+                    .info("picker Show hr=0x" + Integer.toHexString(hr));
             if (hr != 0) {
                 return null;        // 用户取消
             }
@@ -289,6 +291,8 @@ public final class FolderPicker {
             Pointer res = new Memory(8);
             call(dlg, SLOT_GET_RESULT, res);
             Pointer item = res.getPointer(0);
+            java.util.logging.Logger.getLogger("ClaimCheck.Fs")
+                    .info("picker GetResult item=" + item);
             if (item == null) {
                 return null;
             }
@@ -309,7 +313,9 @@ public final class FolderPicker {
 
     private static Function fn(Pointer obj, int slot) {
         Pointer vtable = obj.getPointer(0);
-        return Function.getFunction(vtable.getPointer((long) slot * 8), Function.THROW_LAST_ERROR);
+        // 不用 THROW_LAST_ERROR：COM 方法用 HRESULT 返回状态，
+        // last-error 是残留值（常为 1008 ERROR_NO_TOKEN），会被误当异常抛出。
+        return Function.getFunction(vtable.getPointer((long) slot * 8));
     }
 
     private static void call(Pointer obj, int slot, Object arg) {
