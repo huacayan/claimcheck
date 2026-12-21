@@ -69,11 +69,25 @@ if not exist "%CATALINA_BASE%\conf\server.xml" (
   powershell -NoProfile -Command "$p = Join-Path '%CATALINA_BASE%' 'conf\server.xml'; $x = Get-Content -Raw -LiteralPath $p; $x = $x -replace 'port=\"8005\"', 'port=\"18011\"'; Set-Content -LiteralPath $p -Value $x -Encoding UTF8"
 )
 
-if not exist "%CATALINA_BASE%\webapps\claimcheck.war" (
-  if exist "%APP_DIR%backend\target\claimcheck.war" (
+set "WAR_SRC=%APP_DIR%backend\target\claimcheck.war"
+set "WAR_DST=%CATALINA_BASE%\webapps\claimcheck.war"
+set "WAR_CHANGED="
+
+if exist "%WAR_SRC%" (
+  if not exist "%WAR_DST%" (
     echo [INFO] Copying backend\target\claimcheck.war into CATALINA_BASE
-    copy /y "%APP_DIR%backend\target\claimcheck.war" "%CATALINA_BASE%\webapps\claimcheck.war" >nul
+    copy /y "%WAR_SRC%" "%WAR_DST%" >nul
+    set "WAR_CHANGED=1"
   ) else (
+    fc /b "%WAR_SRC%" "%WAR_DST%" >nul 2>&1
+    if errorlevel 1 (
+      echo [INFO] New claimcheck.war detected, updating CATALINA_BASE
+      copy /y "%WAR_SRC%" "%WAR_DST%" >nul
+      set "WAR_CHANGED=1"
+    )
+  )
+) else (
+  if not exist "%WAR_DST%" (
     echo [WARN] claimcheck.war not found. Build it first:
     echo        cd backend
     echo        mvn -Dmaven.repo.local=lib clean package
@@ -81,23 +95,30 @@ if not exist "%CATALINA_BASE%\webapps\claimcheck.war" (
   )
 )
 
+if defined WAR_CHANGED (
+  echo [INFO] Removing old exploded webapp so Tomcat re-deploys the new war
+  rmdir /s /q "%CATALINA_BASE%\webapps\claimcheck" 2>nul
+)
+
 rem ---- make sure the exploded webapp also serves the Vue UI (single-port mode) ----
 if not exist "%CATALINA_BASE%\webapps\claimcheck\index.html" (
   if not exist "%CATALINA_BASE%\webapps\claimcheck" (
-    if exist "%CATALINA_BASE%\webapps\claimcheck.war" (
+    if exist "%WAR_DST%" (
       echo [INFO] Exploding claimcheck.war for single-port deployment
-      powershell -NoProfile -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory('%CATALINA_BASE%\webapps\claimcheck.war', '%CATALINA_BASE%\webapps\claimcheck')"
+      powershell -NoProfile -Command "Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory('%WAR_DST%', '%CATALINA_BASE%\webapps\claimcheck')"
     )
   )
-  if exist "%APP_DIR%frontend\dist\index.html" (
-    echo [INFO] Copying frontend dist into webapp
-    xcopy /e /i /y "%APP_DIR%frontend\dist\*" "%CATALINA_BASE%\webapps\claimcheck\" >nul
-  ) else (
-    echo [WARN] frontend\dist not found. The UI will not be served until you run:
-    echo        cd frontend
-    echo        npm install
-    echo        npm run build
+)
+if exist "%APP_DIR%frontend\dist\index.html" (
+  if exist "%CATALINA_BASE%\webapps\claimcheck" (
+    echo [INFO] Syncing frontend dist into webapp
+    xcopy /e /i /y /d "%APP_DIR%frontend\dist\*" "%CATALINA_BASE%\webapps\claimcheck\" >nul
   )
+) else (
+  echo [WARN] frontend\dist not found. The UI will not be served until you run:
+  echo        cd frontend
+  echo        npm install
+  echo        npm run build
 )
 
 rem ---- open the browser a few seconds later (server needs time) ----
