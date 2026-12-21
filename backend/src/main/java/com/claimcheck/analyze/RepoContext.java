@@ -23,7 +23,7 @@ public class RepoContext {
 
     private static final Set<String> SKIP_DIRS = new HashSet<>(Arrays.asList(
             "node_modules", ".git", "target", "dist", ".venv", "__pycache__",
-            ".idea", ".vscode", "release", ".gradle", ".cache", "tmp", ".next", "coverage"
+            ".idea", ".vscode", "release", ".gradle", ".cache", "tmp", ".next", "coverage", ".hana"
     ));
 
     private static final int MAX_FILES = 40000;

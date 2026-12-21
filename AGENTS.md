@@ -52,6 +52,7 @@ stop.bat         # 停止 Tomcat
 - **三态结论**：`CONFIRMED` 证实 / `REFUTED` 证伪 / `UNSURE` 存疑。拿得到确定性证据才下前两者；探针跑不了、没有数据源（如没有 OpenAPI 规格、没配数据库）一律 `UNSURE`，不允许猜。
 - **claim_key 是跨运行比对的键**：FILE 用文件名小写；数量类用规则名（同一规则只有一条，值变→compare 里显示「变化」）；DATA_COUNT 用 `DATA_COUNT:<noun>`；NPM_SCRIPT 用脚本名；ROLE / TECH 用标识名。改 key 会让基线对比把同一件事拆成「消失 + 新增」。
 - **抽取只做 8 类（ClaimExtractor）**：FILE / JAR_COUNT / TABLE_COUNT / ENDPOINT_COUNT / DATA_COUNT / NPM_SCRIPT / ROLE / TECH。宁可漏抽，不可乱抽；每类必须有确定性探针。
+- **引用与豁免不算声明**：引号（「」『』“”）内是引用/举例不抽；`<!-- claimcheck:ignore-start/end -->` 之间、带 `claimcheck:ignore-line` 的行不抽；`.gitignore` 忽略的文件找不到判 `UNSURE`（本地/生成文件本就不入库）。
 - **探针必须是确定性的**（Probes）：文件遍历只读、跳过 node_modules/target/dist/release 等；不执行被核验项目的代码；数据库只执行 `SHOW TABLES` 与 `SELECT COUNT(*)`。
 - **不把被核验仓库的密钥写进仓库**：`db.properties` 已 gitignore；项目表的 `db_password` 接口返回时置空，编辑时留空表示沿用旧密码。
 - **证据必须可点**：每条证据是 `{kind: file|probe, path?, line?, excerpt?, detail?}`，`file` 类型要能定位到仓库内相对路径（带行号）。

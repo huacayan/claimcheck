@@ -29,7 +29,7 @@ public final class ClaimExtractor {
     private ClaimExtractor() { }
 
     private static final Pattern FILE_P = Pattern.compile(
-            "([A-Za-z0-9_\\-./\\\\]+\\.(?:bat|cmd|sh|ps1|exe|sql|json|properties|xml|ya?ml|md|txt|mjs|cjs|js|ts|tsx|vue|java|html|css|png|jpg|jpeg|ico|jar|war))",
+            "([A-Za-z0-9_\\-./\\\\]+\\.(?:example|template|sample|bat|cmd|sh|ps1|exe|sql|json|properties|xml|ya?ml|md|txt|mjs|cjs|js|ts|tsx|vue|java|html|css|png|jpg|jpeg|ico|jar|war))(?![A-Za-z0-9_])",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern JAR_P = Pattern.compile("(?i)(\\d+)\\s*(?:个|份)?\\s*jar");
     private static final Pattern TABLE_P = Pattern.compile("(\\d+)\\s*张\\s*(?:数据)?表");
@@ -70,7 +70,7 @@ public final class ClaimExtractor {
         TECH.put("fastapi", Pattern.compile("(?i)fastapi"));
         TECH.put("sqlite", Pattern.compile("(?i)sqlite"));
         TECH.put("redis", Pattern.compile("(?i)redis"));
-        TECH.put("docker", Pattern.compile("(?i)docker"));
+        TECH.put("docker", Pattern.compile("(?i)\\bdocker\\b"));
     }
 
     /** 外部工具自带文件名（Tomcat 的 startup.bat 等），不在被核验仓库里 */
@@ -80,6 +80,14 @@ public final class ClaimExtractor {
     private static final int MAX_CLAIMS = 120;
     private static final int MAX_LINE_CHARS = 400;
 
+    /** 行内豁免标记：整行不抽取。区段豁免：两者之间不抽取。 */
+    private static final String IGNORE_LINE = "claimcheck:ignore-line";
+    private static final String IGNORE_START = "claimcheck:ignore-start";
+    private static final String IGNORE_END = "claimcheck:ignore-end";
+
+    /** 引号里的内容是被引用/举例的说法（如「607 个 jar」），不是本仓库的声明 */
+    private static final Pattern QUOTE_SPAN = Pattern.compile("「[^「」]*」|『[^『』]*』|“[^“”]*”");
+
     public static List<ClaimDraft> extract(String text) {
         List<ClaimDraft> out = new ArrayList<>();
         if (text == null || text.isEmpty()) return out;
@@ -87,20 +95,25 @@ public final class ClaimExtractor {
         String[] lines = text.split("\r?\n", -1);
         Set<String> seen = new HashSet<>();
         Map<String, Integer> cap = new HashMap<>();
+        boolean ignoring = false;
 
         for (int i = 0; i < lines.length && out.size() < MAX_CLAIMS; i++) {
             String raw = lines[i];
             if (raw == null || raw.isBlank()) continue;
+            if (raw.contains(IGNORE_START)) { ignoring = true; continue; }
+            if (raw.contains(IGNORE_END)) { ignoring = false; continue; }
+            if (ignoring || raw.contains(IGNORE_LINE)) continue;
             String line = raw.length() > MAX_LINE_CHARS ? raw.substring(0, MAX_LINE_CHARS) : raw;
             String text400 = line.trim();
             int lineNo = i + 1;
+            String scan = maskQuotes(line);
 
             // ---- FILE：文档提到的文件名 / 路径 ----
-            Matcher mf = FILE_P.matcher(raw);
+            Matcher mf = FILE_P.matcher(scan);
             while (mf.find()) {
                 String tok = mf.group(1);
                 if (tok.length() > 120) continue;
-                if (isInsideUrl(raw, mf.start())) continue;
+                if (isInsideUrl(scan, mf.start())) continue;
                 if (tok.startsWith("/") || tok.startsWith("\\") || tok.contains("..")) continue;
                 String norm = tok.replace('\\', '/');
                 while (norm.startsWith("./")) norm = norm.substring(2);
@@ -114,25 +127,25 @@ public final class ClaimExtractor {
             }
 
             // ---- JAR_COUNT ----
-            Matcher m = JAR_P.matcher(raw);
+            Matcher m = JAR_P.matcher(scan);
             if (m.find() && seen.add("JAR_COUNT") && tryCap(cap, "JAR_COUNT", 3)) {
                 out.add(new ClaimDraft("JAR_COUNT", "JAR_COUNT", text400, lineNo, m.group(1)));
             }
 
             // ---- TABLE_COUNT ----
-            m = TABLE_P.matcher(raw);
+            m = TABLE_P.matcher(scan);
             if (m.find() && seen.add("TABLE_COUNT") && tryCap(cap, "TABLE_COUNT", 3)) {
                 out.add(new ClaimDraft("TABLE_COUNT", "TABLE_COUNT", text400, lineNo, m.group(1)));
             }
 
             // ---- ENDPOINT_COUNT ----
-            m = ENDPOINT_P.matcher(raw);
+            m = ENDPOINT_P.matcher(scan);
             if (m.find() && seen.add("ENDPOINT_COUNT") && tryCap(cap, "ENDPOINT_COUNT", 3)) {
                 out.add(new ClaimDraft("ENDPOINT_COUNT", "ENDPOINT_COUNT", text400, lineNo, m.group(1)));
             }
 
             // ---- DATA_COUNT ----
-            m = DATA_P.matcher(raw);
+            m = DATA_P.matcher(scan);
             while (m.find()) {
                 String noun = nounKey(m.group(2));
                 if (noun == null) continue;
@@ -143,7 +156,7 @@ public final class ClaimExtractor {
             }
 
             // ---- NPM_SCRIPT ----
-            m = NPM_P.matcher(raw);
+            m = NPM_P.matcher(scan);
             while (m.find()) {
                 String name = m.group(1);
                 String key = "NPM_SCRIPT:" + name;
@@ -153,7 +166,7 @@ public final class ClaimExtractor {
             }
 
             // ---- ROLE ----
-            m = ROLE_P.matcher(raw);
+            m = ROLE_P.matcher(scan);
             while (m.find()) {
                 String t = m.group(1);
                 if (ROLE_STOP.contains(t)) continue;
@@ -171,13 +184,28 @@ public final class ClaimExtractor {
             for (Map.Entry<String, Pattern> e : TECH.entrySet()) {
                 String key = "TECH:" + e.getKey();
                 if (seen.contains(key)) continue;
-                if (e.getValue().matcher(raw).find() && tryCap(cap, "TECH", 14)) {
+                if (e.getValue().matcher(scan).find() && tryCap(cap, "TECH", 14)) {
                     seen.add(key);
                     out.add(new ClaimDraft("TECH", key, text400, lineNo, e.getKey()));
                 }
             }
         }
         return out;
+    }
+
+    /** 把「」『』“”引号内的内容替换为空格（长度不变），引用的说法不算声明 */
+    private static String maskQuotes(String s) {
+        Matcher m = QUOTE_SPAN.matcher(s);
+        if (!m.find()) return s;
+        StringBuilder sb = new StringBuilder(s.length());
+        int last = 0;
+        do {
+            sb.append(s, last, m.start());
+            for (int k = m.start(); k < m.end(); k++) sb.append(' ');
+            last = m.end();
+        } while (m.find());
+        sb.append(s, last, s.length());
+        return sb.toString();
     }
 
     /** 匹配到的文件名是不是夹在 http(s)://... 的 URL 里 */

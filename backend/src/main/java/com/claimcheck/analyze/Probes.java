@@ -73,8 +73,50 @@ public final class Probes {
             for (String h : hits) r.ev("file", h, null, null, "文件存在");
             return r;
         }
+        if (gitIgnored(ctx, name)) {
+            return ProbeResult.unsure("被 .gitignore 忽略").ev("probe", null, null, null,
+                    "仓库中找不到 " + d.expected + "；该文件名命中 .gitignore（本地/生成文件，本就不入库）");
+        }
         return ProbeResult.refuted("不存在").ev("probe", null, null, null,
                 "在仓库（排除 node_modules / target / dist 等构建目录）中找不到 " + d.expected);
+    }
+
+    /** 被仓库 .gitignore 忽略的文件本来就不入库：找不到时不能判「文档有误」 */
+    private static boolean gitIgnored(RepoContext ctx, String relPath) {
+        String text = ctx.read(".gitignore", 200_000);
+        if (text == null) return false;
+        String path = relPath.toLowerCase();
+        String base = path.contains("/") ? path.substring(path.lastIndexOf('/') + 1) : path;
+        for (String ln : text.split("\r?\n")) {
+            String p = ln.trim();
+            if (p.isEmpty() || p.startsWith("#") || p.startsWith("!")) continue;
+            if (p.endsWith("/")) p = p.substring(0, p.length() - 1);
+            p = p.toLowerCase();
+            if (p.isEmpty()) continue;
+            Pattern rx = glob(p);
+            if (p.contains("/")) {
+                if (rx.matcher(path).matches() || path.endsWith("/" + p)) return true;
+            } else if (rx.matcher(base).matches()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Pattern glob(String g) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < g.length(); i++) {
+            char c = g.charAt(i);
+            if (c == '*') {
+                if (i + 1 < g.length() && g.charAt(i + 1) == '*') { sb.append(".*"); i++; }
+                else sb.append("[^/]*");
+            } else if (c == '?') {
+                sb.append("[^/]");
+            } else {
+                sb.append(Pattern.quote(String.valueOf(c)));
+            }
+        }
+        return Pattern.compile(sb.toString());
     }
 
     // ------------------------------------------------------------- JAR_COUNT

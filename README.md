@@ -1,4 +1,4 @@
-﻿# ClaimCheck · 文档声明与代码事实一致性核验系统
+# ClaimCheck · 文档声明与代码事实一致性核验系统
 
 > AI 写代码顺手写文档，文档里的「支持三角色」「45 个接口」「607 个 jar」「双击 reset-db.bat 就能跑」有多少是真的？
 > ClaimCheck 把文档里**可验证的声明**抽出来，逐条拿仓库和数据库对质，给出 **证实 / 证伪 / 存疑** 三态结论和可定位的证据。
@@ -11,6 +11,7 @@
 
 工程文档（README、AGENTS.md、论文稿）里的声明是自然语言，没人逐条核对。ClaimCheck 处理 8 类能被机器验证的声明：
 
+<!-- claimcheck:ignore-start 本表是规则说明，示例文字不是对本仓库的声明 -->
 | 规则 | 文档里长什么样 | 数据源 |
 |---|---|---|
 | FILE | `reset-db.bat`、`src/api/request.ts` | 仓库文件清单（跳过 node_modules / target / dist 等） |
@@ -21,10 +22,11 @@
 | NPM_SCRIPT | `npm run dev` | `package.json` 的 `scripts` |
 | ROLE | `ADMIN`、`ZONE_ADMIN`、`VOLUNTEER` | 源码里的独立词（大小写敏感） |
 | TECH | `Vue 3`、`Element Plus`、`MySQL`、`Gson` | `package.json` / `pom.xml` / requirements / Dockerfile |
+<!-- claimcheck:ignore-end -->
 
 每个规则配一个**确定性探针**，每条结论都带证据（仓库内相对路径、行号、实际值）；**拿不到证据就写存疑，不猜、不编**。
 
-一次实测（一份 2 万字的真实项目 README）：**47 条声明，证实 38 / 证伪 8 / 存疑 1，用时不到 1 秒**。证伪里包括数量对不上（文档写 `lib/` 有 607 个 jar，实际数到 68 个）、文件对不上（目录树列的 6 个 `.bat` 脚本仓库里一个都没有）；存疑的是「有 N 个接口」但仓库没有 OpenAPI 规格，机器读不了接口清单。
+一次实测（一份 2 万字的真实项目 README）：**47 条声明，证实 38 / 证伪 8 / 存疑 1，用时不到 1 秒**。证伪里包括数量对不上（文档写「`lib/` 有 607 个 jar」，实际数到 68 个）、文件对不上（目录树列的 6 个 `.bat` 脚本仓库里一个都没有）；存疑的是「有 N 个接口」但仓库没有 OpenAPI 规格，机器读不了接口清单。
 
 ## 二、功能
 
@@ -166,7 +168,7 @@ npm run build          # → dist/
 
 ## 六、设计取舍
 
-1. **纯 Servlet 而不是 Spring**：一共 6 个 Servlet、3 个 DAO、6 个分析类，依赖只有 4 个 jar（多出的 `jna` 只用来在进程内调 Windows 的文件夹选择框）。路由用 `@WebServlet` 注解，零魔法，任何一行都能在答辩时讲清。
+1. **纯 Servlet 而不是 Spring**：一共 6 个 Servlet、3 个 DAO、6 个分析类，pom 里直接依赖只有 4 个（多出的 `jna` 只用来在进程内调 Windows 的文件夹选择框）。路由用 `@WebServlet` 注解，零魔法，任何一行都能在答辩时讲清。
 2. **三态而非二态**：没有证据时写「存疑」（没配库、没有 OpenAPI 规格、探针异常），不把不确定说成证伪。这比「一律通过/不通过」诚实，也让白名单式的判断有处可放。
 3. **探针只做确定性事实**：只读文件清单与清单文件（`pom.xml` 与 `package.json`）；只认 OpenAPI 规格算接口数；只对数据库跑 `SHOW TABLES` 与 `SELECT COUNT(*)`；**不执行被核验项目的任何代码**。
 4. **`claim_key` 作为跨运行身份**：FILE 用文件名小写，数量类用规则名本身（值变 = 同一条声明的「结论变化」），DATA_COUNT 用 `DATA_COUNT:<noun>`。基线对比按 key 对齐来分「新增/消失/结论变化」。
@@ -176,7 +178,8 @@ npm run build          # → dist/
 
 ## 七、已知边界
 
-- 文档里提到的**运行时生成文件**（`%APPDATA%\config.json` 等）和**第三方库内部路径**（`node_modules/...`）会被判不存在，属于误报，用「裁决 = 接受现状」处理。
+- 文档里提到的**运行时生成文件 / 被 `.gitignore` 忽略的本地文件**找不到时判「存疑」（本就不入库）；**第三方库内部路径**（`node_modules/...`）因为不扫该目录会被判不存在，属于误报，用「裁决 = 接受现状」处理。
+- 引号（`「」`、`『』`、`“”`）内是引用/举例（如「607 个 jar」），不抽取；规则说明表这类“示例不是声明”的段落，用 HTML 注释 `<!-- claimcheck:ignore-start -->` / `<!-- claimcheck:ignore-end -->` 包住，单行加 `<!-- claimcheck:ignore-line -->`。
 - `FILE` 只核对名字/路径后缀，不核对内容描述是否与文件实际功能一致。
 - `ENDPOINT_COUNT` 只认 OpenAPI/Swagger 规格；自然语言接口表格一律存疑。
 - 同一篇文档里同类数量声明只取第一次出现，不处理多处互相矛盾。

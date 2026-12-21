@@ -19,7 +19,7 @@
 |---|---|---|
 | `CONFIRMED` | 证实 | 探针拿到了与声明一致的确定性事实 |
 | `REFUTED` | 证伪 | 探针拿到了与声明矛盾的确定性事实（数量不等、文件不存在、源码里没有这个角色） |
-| `UNSURE` | 存疑 | 缺少可判定的事实来源：没有 OpenAPI 规格、没配数据库、连接失败、字典外技术名词等 |
+| `UNSURE` | 存疑 | 缺少可判定的事实来源：没有 OpenAPI 规格、没配数据库、连接失败、字典外技术名词、文件被 `.gitignore` 忽略（本就不入库）等 |
 
 **原则：没有证据不下结论。** 拿不到事实的时候写存疑，不写证伪，也不猜。
 
@@ -49,9 +49,16 @@
 
 裁决只追加不修改，多次裁决按时间都留在卡片上。
 
+## 抽取时的排除
+
+- 引号（`「」`『』`“”`）内的内容是**引用/举例**（如「607 个 jar」「双击 reset-db.bat 就能跑」），不抽取。
+- 规则说明表这类「示例不是声明」的段落，用 HTML 注释包起来：
+  `<!-- claimcheck:ignore-start -->` … `<!-- claimcheck:ignore-end -->`；单行豁免加 `<!-- claimcheck:ignore-line -->`。
+- 许多文档描述运行时生成的文件（如 `%APPDATA%\PingWheel\conversations.json`、`config.json`）；若该文件名命中仓库`.gitignore`，找不到时判**存疑**而非证伪。
+
 ## 已知边界 / 误报来源
 
-- 文档里提到**运行时生成**的文件（如 `%APPDATA%\PingWheel\conversations.json`、`config.json`）会被判「不存在」——这类应人工裁决为 `ACCEPT` 或改写文档句式。
+- 文档里提到**运行时生成**的文件（如 `%APPDATA%\PingWheel\conversations.json`）若未被 `.gitignore` 覆盖，会被判「不存在」——这类应人工裁决为 `ACCEPT` 或改写文档句式。
 - 文档里提到**第三方库内部文件**（如 `node_modules/vite/.../client.mjs`）也会被判不存在，因为探针不扫 node_modules。
 - `STARTUP.BAT` 等 Tomcat 自带脚本名被排除，不进声明。
 - `FILE` 只做名字/路径后缀匹配，不校验文件内容是否与描述一致。
