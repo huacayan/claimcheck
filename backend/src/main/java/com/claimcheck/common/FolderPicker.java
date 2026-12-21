@@ -7,6 +7,7 @@ import com.sun.jna.Pointer;
 import com.sun.jna.Structure;
 import com.sun.jna.WString;
 import com.sun.jna.ptr.PointerByReference;
+import com.sun.jna.ptr.IntByReference;
 import com.sun.jna.win32.StdCallLibrary;
 
 import java.util.ArrayList;
@@ -43,6 +44,19 @@ public final class FolderPicker {
     private static final int FOS_PATHMUSTEXIST = 0x800;
     private static final int SIGDN_FILESYSPATH = 0x80058000;
 
+    private static final int GWL_EXSTYLE = -20;
+    private static final int WS_EX_TOOLWINDOW = 0x80;
+    private static final int SWP_NOSIZE = 0x0001;
+    private static final int SWP_NOMOVE = 0x0002;
+    private static final int SWP_FRAMECHANGED = 0x0020;
+    private static final int SWP_SHOWWINDOW = 0x0040;
+    private static final int SW_SHOW = 5;
+    private static final Pointer HWND_TOPMOST = Pointer.createConstant(-1);
+    private static final Pointer HWND_NOTOPMOST = Pointer.createConstant(-2);
+
+    /** 对话框打开期间置顶用的标志，Show() 返回后清掉。 */
+    private static volatile boolean dialogOpen = false;
+
     private static final String CLSID_FILE_OPEN_DIALOG = "DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7";
     private static final String IID_IFILE_DIALOG = "42f85136-db7e-439c-85f1-e4075d135fc8";
     private static final String IID_ISHELL_ITEM = "43826D1E-E718-42EE-BC55-A1E261C37BFE";
@@ -61,6 +75,34 @@ public final class FolderPicker {
         Shell32 INSTANCE = Native.load("shell32", Shell32.class);
 
         int SHCreateItemFromParsingName(WString pszPath, Pointer pbc, GUID riid, PointerByReference ppv);
+    }
+
+    public interface User32 extends StdCallLibrary {
+        User32 INSTANCE = Native.load("user32", User32.class);
+
+        Pointer GetForegroundWindow();
+
+        boolean SetForegroundWindow(Pointer hWnd);
+
+        Pointer FindWindowW(WString lpClassName, WString lpWindowName);
+
+        boolean SetWindowPos(Pointer hWnd, Pointer hWndInsertAfter, int x, int y, int cx, int cy, int uFlags);
+
+        boolean ShowWindow(Pointer hWnd, int nCmdShow);
+
+        int GetWindowLongW(Pointer hWnd, int nIndex);
+
+        int SetWindowLongW(Pointer hWnd, int nIndex, int dwNewLong);
+
+        boolean IsWindowVisible(Pointer hWnd);
+
+        boolean IsWindow(Pointer hWnd);
+
+        int GetWindowTextLengthW(Pointer hWnd);
+
+        int GetWindowTextW(Pointer hWnd, WString lpString, int nMaxCount);
+
+        int GetWindowThreadProcessId(Pointer hWnd, IntByReference lpdwProcessId);
     }
 
     @Structure.FieldOrder({"data1", "data2", "data3", "data4"})
@@ -99,9 +141,10 @@ public final class FolderPicker {
     public static String pick(String initialPath) throws Exception {
         final String[] result = new String[1];
         final Throwable[] error = new Throwable[1];
+        final Pointer owner = captureOwnerWindow();
         Thread t = new Thread(() -> {
             try {
-                result[0] = pickOnCurrentThread(initialPath);
+                result[0] = pickOnCurrentThread(initialPath, owner);
             } catch (Throwable e) {
                 error[0] = e;
             }
@@ -115,7 +158,86 @@ public final class FolderPicker {
         return result[0];
     }
 
-    private static String pickOnCurrentThread(String initialPath) {
+    /**
+     * 弹框前拿到的“当前前台窗口”（通常是浏览器），用来把对话框挂成它的模态子窗，弹在它正上方。
+     *
+     * <p>只接受可见、有标题、且不属于本 JVM 进程的窗口；拿不到就用 null，
+     * 此时对话框作为独立顶层窗口弹出，仍会显示在任务栏最前面。</p>
+     */
+    private static Pointer captureOwnerWindow() {
+        try {
+            Pointer fg = User32.INSTANCE.GetForegroundWindow();
+            if (fg == null || !User32.INSTANCE.IsWindow(fg) || !User32.INSTANCE.IsWindowVisible(fg)) {
+                return null;
+            }
+            if (User32.INSTANCE.GetWindowTextLengthW(fg) <= 0) {
+                return null;
+            }
+            IntByReference pid = new IntByReference();
+            User32.INSTANCE.GetWindowThreadProcessId(fg, pid);
+            if (pid.getValue() == currentPid()) {
+                return null;      // 不能把自己当父窗口
+            }
+            return fg;
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
+
+    private static long currentPid() {
+        try {
+            return ProcessHandle.current().pid();
+        } catch (Throwable t) {
+            return -1;
+        }
+    }
+
+    /**
+     * Show() 阻塞期间把对话框拉到最前面。
+     *
+     * <p>两个动作：一是去掉任务栏上的独立图标（加 WS_EX_TOOLWINDOW，让它跟随父窗口而不是
+     * 在任务栏单开一个 java 项）；二是在对话框打开期间持续置顶并抢前台，
+     * 避免被全屏的浏览器或桌面窗口盖住。</p>
+     */
+    private static void keepOnTop(final String title) {
+        dialogOpen = true;
+        Thread t = new Thread(() -> {
+            try {
+                Pointer hwnd = null;
+                while (dialogOpen) {
+                    if (hwnd == null) {
+                        hwnd = User32.INSTANCE.FindWindowW(null, new WString(title));
+                        if (hwnd != null) {
+                            // WS_EX_TOOLWINDOW = 0x80：该窗口不在任务栏占位
+                            int exStyle = User32.INSTANCE.GetWindowLongW(hwnd, GWL_EXSTYLE);
+                            if ((exStyle & WS_EX_TOOLWINDOW) == 0) {
+                                User32.INSTANCE.SetWindowLongW(hwnd, GWL_EXSTYLE, exStyle | WS_EX_TOOLWINDOW);
+                                User32.INSTANCE.SetWindowPos(hwnd, null, 0, 0, 0, 0,
+                                        SWP_NOSIZE | SWP_NOMOVE | SWP_FRAMECHANGED);
+                            }
+                        }
+                    } else {
+                        // 先置顶再抢前台：进程不在前台时 SetForegroundWindow 会被系统直接忽略
+                        User32.INSTANCE.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0,
+                                SWP_NOSIZE | SWP_NOMOVE | SWP_SHOWWINDOW);
+                        User32.INSTANCE.SetForegroundWindow(hwnd);
+                        User32.INSTANCE.ShowWindow(hwnd, SW_SHOW);
+                    }
+                    Thread.sleep(300);
+                }
+                if (hwnd != null) {
+                    // 恢复普通层级，免得永远压在其它窗口上面
+                    User32.INSTANCE.SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0,
+                            SWP_NOSIZE | SWP_NOMOVE);
+                }
+            } catch (Throwable ignore) {
+            }
+        }, "claimcheck-folder-picker-topmost");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private static String pickOnCurrentThread(String initialPath, Pointer owner) {
         Ole32.INSTANCE.CoInitializeEx(null, COINIT_APARTMENTTHREADED);
         boolean comOk = false;
         try {
@@ -149,7 +271,13 @@ public final class FolderPicker {
             }
 
             Function show = fn(dlg, SLOT_SHOW);
-            int hr = show.invokeInt(new Object[]{dlg, null});
+            keepOnTop("选择项目文件夹");
+            int hr;
+            try {
+                hr = show.invokeInt(new Object[]{dlg, owner});
+            } finally {
+                dialogOpen = false;
+            }
             if (hr != 0) {
                 return null;        // 用户取消
             }
