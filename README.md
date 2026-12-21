@@ -9,33 +9,22 @@
 
 ## 一、它解决什么
 
-工程文档（README、AGENTS.md、论文稿）里的声明是自然语言，没人逐条核对：
+工程文档（README、AGENTS.md、论文稿）里的声明是自然语言，没人逐条核对。ClaimCheck 处理 8 类能被机器验证的声明：
 
-- **数值类**：`共包含 5 张数据表`、`45 个接口`、`607 个 jar`、`15 只猫 / 41 条事件`
-- **存在类**：`reset-db.bat`、`views/cat/List.vue`、`npm run dev` 脚本
-- **标识类**：角色 `ADMIN / ZONE_ADMIN / VOLUNTEER`
-- **技术栈类**：`Vue 3`、`Element Plus`、`MySQL`、`Gson`
-
-ClaimCheck 对每一类声明配一个**确定性探针**（数文件、解析 `pom.xml`/`package.json`、正则扫 `CREATE TABLE` 与 `INSERT` 种子行数、连库 `SELECT COUNT(*)`、在源码里搜角色标识），
-每条结论都带证据（仓库内相对路径、行号、实际值），**拿不到证据就写存疑，不猜、不编**。
-
-一条真实核验结果（对本机 `tnr-system` 的 `README.md`，2 万字）：
-
-```
-核验 #8  47 条声明  证实 38 / 证伪 8 / 存疑 1  用时 919 ms
-```
-
-证伪的 8 条里有这些真实问题：
-
-| 文档声称 | 探针实查 | 证据 |
+| 规则 | 文档里长什么样 | 数据源 |
 |---|---|---|
-| `lib/` 离线库有 **607 个 jar** | **68 个**（21 MB） | `backend/lib/**/*.jar` |
-| 根目录有 6 个 `.bat`（reset-db / build-all / start-backend / start / build / start-frontend） | **6 个都不存在** | 仓库文件清单 |
-| `client.mjs`（vite 内部文件） | 不是项目文件 | 边界/误报，可人工裁决 |
+| FILE | `reset-db.bat`、`src/api/request.ts` | 仓库文件清单（跳过 node_modules / target / dist 等） |
+| JAR_COUNT | 「N 个 jar」 | `**/lib/**.jar` 的数量与总大小 |
+| TABLE_COUNT | 「N 张数据表」 | 全部 `.sql` 的 `CREATE TABLE`，按表名去重 |
+| ENDPOINT_COUNT | 「N 个接口」 | 只认 OpenAPI / Swagger 规格；没有规格一律存疑 |
+| DATA_COUNT | 「N 只猫 / N 条事件 / N 名志愿者 / N 个账号」 | 仓库 `.sql` 里 `INSERT INTO` 的元组数；在线库 `COUNT(*)` 只作参考 |
+| NPM_SCRIPT | `npm run dev` | `package.json` 的 `scripts` |
+| ROLE | `ADMIN`、`ZONE_ADMIN`、`VOLUNTEER` | 源码里的独立词（大小写敏感） |
+| TECH | `Vue 3`、`Element Plus`、`MySQL`、`Gson` | `package.json` / `pom.xml` / requirements / Dockerfile |
 
-证实里有 `sql/data.sql` 的种子行数：文档写「灌完后 15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号」，探针去数 `INSERT INTO` 的元组，正好 15 / 41 / 6 / 3，四条全证实；证据里另附当前在线库的 `COUNT(*)` 作参考（19 只 / 39 条 / 10 名 / 7 个，已被后续操作改过，不影响判定）。
+每个规则配一个**确定性探针**，每条结论都带证据（仓库内相对路径、行号、实际值）；**拿不到证据就写存疑，不猜、不编**。
 
-存疑 1 条：`45 个接口` —— 仓库没有 OpenAPI 规格，接口清单是自然语言表格，无法机器核对。
+一次实测（一份 2 万字的真实项目 README）：**47 条声明，证实 38 / 证伪 8 / 存疑 1，用时不到 1 秒**。证伪里包括数量对不上（文档写 `lib/` 有 607 个 jar，实际数到 68 个）、文件对不上（目录树列的 6 个 `.bat` 脚本仓库里一个都没有）；存疑的是「有 N 个接口」但仓库没有 OpenAPI 规格，机器读不了接口清单。
 
 ## 二、功能
 
@@ -136,7 +125,7 @@ npm run build          # → dist/
 
 ### 6. 第一次核验
 
-1. 点「新建项目」：名称随意，仓库路径填本机一个已存在的目录（例如 `C:\...\tnr-system`），文档路径默认 `README.md`。
+1. 点「新建项目」：名称随意，仓库路径填本机一个已存在的目录（例如 `C:\...\your-project`），文档路径默认 `README.md`。
 2. 要核对「N 条事件」这类记录数，再填被核验项目的 MySQL 地址、用户名、密码（只存在 `claimcheck.project` 表里，接口返回时密码置空，不写代码库）。
 3. 保存后点「运行核验」→ 出报告。
 
@@ -195,4 +184,4 @@ npm run build          # → dist/
 
 ## 八、许可
 
-课程设计，MIT。核验对象（如 `tnr-system`）只作为演示素材被只读访问，不复制其代码或素材。
+课程设计，MIT。被核验仓库只作为只读对象访问，不复制其代码或素材。

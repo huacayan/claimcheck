@@ -30,7 +30,7 @@ AI 辅助编程让“代码和文档一起产出”成为常态，但文档中�
 2. 为每类声明实现了确定性探针：只读文件系统、只读依赖清单与建表语句、在种子脚本里数 `INSERT INTO` 的元组、只读被核验项目数据库的 `SHOW TABLES` 与 `SELECT COUNT(*)`，不执行被核验项目的代码。
 3. 提出“证实 / 证伪 / 存疑”三态判定口径：拿不到确定性证据时输出存疑，不猜测。
 4. 实现单页 Web 系统：项目登记、核验报告、证据展示、人工裁决（改文档 / 补代码 / 接受现状 / 确认为真）、基线对比（新增 / 消失 / 结论变化）。
-5. 以真实仓库 tnr-system 的 README 为样本完成验证，并构造小样例验证基线对比的正确性。
+5. 以一份真实项目的 README 为样本完成验证，并构造小样例验证基线对比的正确性。
 
 ---
 
@@ -200,9 +200,9 @@ else if (!Objects.equals(b.verdict, c.verdict)
 
 Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。后端以 `mvn clean package` 构建为 `claimcheck.war` 部署于 `/claimcheck` 上下文；前端 `vite build` 后拷入 webapp 根，浏览器访问 `http://localhost:8080/claimcheck/`。
 
-### 5.2 真实样本：tnr-system 的 README.md
+### 5.2 真实样本：一份真实项目的 README.md
 
-样本为本地另一个真实项目 `tnr-system` 的 `README.md`（20 733 字符，441 行）。核验结果：
+样本为一份真实项目的 `README.md`（20 733 字符，441 行）。核验结果：
 
 | 指标 | 值 |
 |---|---|
@@ -243,7 +243,7 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ### 5.5 性能
 
-一次核验（47 条声明，含 4 次种子脚本计数与 4 次在线库 COUNT 查询）耗时约 0.9 秒；`RepoContext` 一次遍历即可被所有探针复用，`tnr-system` 仓库（排除 node_modules/target 后）遍历约 0.1 秒。前端报告页首屏渲染 < 1 秒。
+一次核验（47 条声明，含 4 次种子脚本计数与 4 次在线库 COUNT 查询）耗时约 0.9 秒；`RepoContext` 一次遍历即可被所有探针复用，被核验仓库（排除 node_modules/target 后）遍历约 0.1 秒。前端报告页首屏渲染 < 1 秒。
 
 ---
 
