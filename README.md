@@ -139,6 +139,18 @@ npm run build          # → dist/
 2. 要核对「N 条事件」这类记录数，再填被核验项目的 MySQL 地址、用户名、密码（只存在 `claimcheck.project` 表里，接口返回时密码置空，不写代码库）。
 3. 保存后点「运行核验」→ 出报告。
 
+### 7. 一键启动脚本（Windows）
+
+项目根目录下三个纯 ASCII 批处理文件（中文说明在本 README）：
+
+| 文件 | 作用 |
+|---|---|
+| `start.bat` | 双击启动 Tomcat。先探 8080 上 `/api/ping`：已在跑就只开浏览器；首次启动会在同级 `.run-claimcheck` 建 CATALINA_BASE 并拷入 `backend/target/claimcheck.war`；启动后 8 秒自动打开 http://localhost:8080/claimcheck/ |
+| `stop.bat` | 停止该 Tomcat 实例 |
+| `local.env.bat.example` | 路径不在默认位置时，复制成 `local.env.bat` 覆盖 `CATALINA_HOME` / `JAVA_HOME` / `CATALINA_BASE` / `APP_PORT` / `APP_CONTEXT` |
+
+默认假设 Tomcat 在 `C:\Program Files\Java\apache-tomcat-11.0.22\apache-tomcat-11.0.22`、JDK 在 `C:\Program Files\Java\jdk-21`；不同就用 `local.env.bat` 覆盖，不用改脚本本身。首次启动前需先 `mvn -Dmaven.repo.local=lib clean package` 产出 war。
+
 ## 五、接口一览
 
 统一前缀 `/claimcheck/api`，响应体 `{code, msg, data}`，`code=0` 成功；无登录鉴权（本机工具）。

@@ -37,6 +37,10 @@ cd backend && mvn -Dmaven.repo.local=lib clean package      # → target/claimch
 cd frontend && npm install --ignore-scripts                 # 受限环境 esbuild postinstall 会 EPERM
 npm run build                                               # → dist/（base './'，hash 路由，单端口可部署）
 npm run dev                                                 # http://localhost:5173，代理 /api → 8080/claimcheck
+
+# 一键启动/停止（Windows，纯 ASCII 批处理，详见 README 6.2）
+start.bat        # 双击：探测已在跑就开浏览器，否则建 .run-claimcheck 并启动 Tomcat
+stop.bat         # 停止 Tomcat
 ```
 
 部署到 Tomcat 11（`jakarta.servlet 6`）：把目标 war 放进 webapps 即可，上下文 `/claimcheck`。
