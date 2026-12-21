@@ -65,7 +65,7 @@
 
 ## 为什么是 Servlet 而不是框架
 
-整个后端只有 24 个 Java 文件（5 个 Servlet、3 个 DAO、1 个过滤器、一组分析类与工具类），
-依赖只有 `jakarta.servlet-api`、`mysql-connector-j`、`gson` 三个。
+整个后端只有 26 个 Java 文件（6 个 Servlet、3 个 DAO、1 个过滤器、一组分析类与工具类），
+依赖只有 `jakarta.servlet-api`、`mysql-connector-j`、`gson`、`jna` 四个（`jna` 只用于在进程内调 Windows 的文件夹选择框）。
 没有隐藏的魔法：路由是 `@WebServlet` 注解，JSON 是 Gson，SQL 是 PreparedStatement，
 答辩时任何一行都能讲清楚。

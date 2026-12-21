@@ -30,7 +30,7 @@
 
 | 能力 | 说明 | 前端入口 |
 |---|---|---|
-| 项目登记 | 本地仓库路径（「选择文件夹…」由本机后端弹 Windows 系统文件夹选择框；弹不出时自动退回网页内目录浏览）+ 文档相对路径 + 可选数据库连接（用于核对记录数） | `#/projects` 新建/编辑弹窗 |
+| 项目登记 | 本地仓库路径（「选择文件夹…」由本机后端进程内直接调 Windows Shell 的 IFileOpenDialog 弹系统文件夹选择框，不依赖 powershell 子进程；弹不出时自动退回网页内目录浏览）+ 文档相对路径 + 可选数据库连接（用于核对记录数） | `#/projects` 新建/编辑弹窗 |
 | 一次核验 | 抽声明 → 逐条探针 → 写库 → 汇总三态计数 | 点「运行核验」 |
 | 报告页 | 三态统计卡片 + 环形图；按 已证实/证伪/存疑 过滤；每条声明一张卡片（原文、期望、实查、证据、行号） | `#/runs/:id` |
 | 人工裁决 | `改文档` / `补代码` / `接受现状` / `确认为真` + 备注，追加留痕 | 每条声明的「裁决」按钮 |
@@ -44,10 +44,10 @@
 
 ```
 claimcheck/
-├── backend/                       Maven war 工程（纯 Servlet，5 个 Servlet + 6 个分析类，共 24 个 Java 文件）
-│   ├── pom.xml                    依赖：jakarta.servlet-api 6.0.0 / mysql-connector-j 8.3.0 / gson 2.13.2
+├── backend/                       Maven war 工程（纯 Servlet，6 个 Servlet + 6 个分析类，共 26 个 Java 文件）
+│   ├── pom.xml                    依赖：jakarta.servlet-api 6.0.0 / mysql-connector-j 8.3.0 / gson 2.13.2 / jna 5.13.0
 │   └── src/main/java/com/claimcheck/
-│       ├── common/                Result / BizException / DbUtil / JsonUtil / WebUtil
+│       ├── common/                Result / BizException / DbUtil / JsonUtil / WebUtil / FolderPicker
 │       ├── filter/CorsFilter.java
 │       ├── model/                 Project / CheckRun / Claim / Adjudication
 │       ├── dao/                   ProjectDao / RunDao / ClaimDao
@@ -149,7 +149,7 @@ npm run build          # → dist/
 |---|---|---|---|
 | GET | `/ping` | — | `{pong, time}` |
 | GET | `/fs/dirs` | `path`（可选，空则列磁盘根） | `{path, parent, dirs:[{name, path}]}`，网页内目录浏览（备选） |
-| POST | `/fs/pick` | `{initialPath}` | `{path}`（用户取消为 null）。后端调 Windows Shell 文件夹选择框，只在本机交互桌面的 Tomcat 里有效 |
+| POST | `/fs/pick` | `{initialPath}` | `{path}`（用户取消为 null）。后端在 JVM 进程内直接调 Windows Shell 的 IFileOpenDialog（JNA + COM，不启子进程），在本机交互桌面的 Tomcat 里有效 |
 | GET | `/stats/overview` | — | `{projects, runs, claims, confirmed, refuted, unsure, adjudications}` |
 | GET | `/projects` | — | 项目列表（带 `lastRun` 最近一次核验摘要） |
 | POST | `/projects` | `{name, repoPath, docPath, dbUrl, dbUser, dbPassword}` | 新项目 |
@@ -166,7 +166,7 @@ npm run build          # → dist/
 
 ## 六、设计取舍
 
-1. **纯 Servlet 而不是 Spring**：一共 5 个 Servlet、3 个 DAO、6 个分析类，依赖只有 3 个 jar。路由用 `@WebServlet` 注解，零魔法，任何一行都能在答辩时讲清。
+1. **纯 Servlet 而不是 Spring**：一共 6 个 Servlet、3 个 DAO、6 个分析类，依赖只有 4 个 jar（多出的 `jna` 只用来在进程内调 Windows 的文件夹选择框）。路由用 `@WebServlet` 注解，零魔法，任何一行都能在答辩时讲清。
 2. **三态而非二态**：没有证据时写「存疑」（没配库、没有 OpenAPI 规格、探针异常），不把不确定说成证伪。这比「一律通过/不通过」诚实，也让白名单式的判断有处可放。
 3. **探针只做确定性事实**：只读文件清单与清单文件（`pom.xml` 与 `package.json`）；只认 OpenAPI 规格算接口数；只对数据库跑 `SHOW TABLES` 与 `SELECT COUNT(*)`；**不执行被核验项目的任何代码**。
 4. **`claim_key` 作为跨运行身份**：FILE 用文件名小写，数量类用规则名本身（值变 = 同一条声明的「结论变化」），DATA_COUNT 用 `DATA_COUNT:<noun>`。基线对比按 key 对齐来分「新增/消失/结论变化」。

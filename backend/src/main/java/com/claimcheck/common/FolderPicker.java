@@ -1,0 +1,196 @@
+package com.claimcheck.common;
+
+import com.sun.jna.Function;
+import com.sun.jna.Memory;
+import com.sun.jna.Native;
+import com.sun.jna.Pointer;
+import com.sun.jna.Structure;
+import com.sun.jna.WString;
+import com.sun.jna.ptr.PointerByReference;
+import com.sun.jna.win32.StdCallLibrary;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Windows 自带的「资源管理器样式」文件夹选择框（IFileOpenDialog + FOS_PICKFOLDERS）。
+ *
+ * <p>直接在 JVM 进程内调用 Windows Shell 的 COM 接口，不启动子进程、不依赖 PowerShell，
+ * 因此在 Tomcat 里也能弹出来。必须在 STA 线程上调用，{@link #pick(String)} 已代为处理。</p>
+ */
+public final class FolderPicker {
+
+    private FolderPicker() {
+    }
+
+    /** IFileDialog 的 vtable 槽位（0 起，含 IUnknown 的 3 个）。 */
+    private static final int SLOT_SHOW = 3;
+    private static final int SLOT_SET_OPTIONS = 9;
+    private static final int SLOT_GET_OPTIONS = 10;
+    private static final int SLOT_SET_FOLDER = 12;
+    private static final int SLOT_SET_TITLE = 17;
+    private static final int SLOT_SET_OK_LABEL = 18;
+    private static final int SLOT_GET_RESULT = 20;
+
+    /** IShellItem 的 vtable 槽位。 */
+    private static final int ITEM_GET_DISPLAY_NAME = 2;
+
+    private static final int CLSCTX_INPROC_SERVER = 1;
+    private static final int COINIT_APARTMENTTHREADED = 0x2;
+    private static final int FOS_PICKFOLDERS = 0x20;
+    private static final int FOS_FORCEFILESYSTEM = 0x40;
+    private static final int FOS_NOCHANGEDIR = 0x8;
+    private static final int FOS_PATHMUSTEXIST = 0x800;
+    private static final int SIGDN_FILESYSPATH = 0x80058000;
+
+    private static final String CLSID_FILE_OPEN_DIALOG = "DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7";
+    private static final String IID_IFILE_DIALOG = "42f85136-db7e-439c-85f1-e4075d135fc8";
+    private static final String IID_ISHELL_ITEM = "43826D1E-E718-42EE-BC55-A1E261C37BFE";
+
+    public interface Ole32 extends StdCallLibrary {
+        Ole32 INSTANCE = Native.load("ole32", Ole32.class);
+
+        int CoInitializeEx(Pointer pvReserved, int coInit);
+
+        void CoUninitialize();
+
+        int CoCreateInstance(GUID rclsid, Pointer pUnkOuter, int dwClsContext, GUID riid, PointerByReference ppv);
+    }
+
+    public interface Shell32 extends StdCallLibrary {
+        Shell32 INSTANCE = Native.load("shell32", Shell32.class);
+
+        int SHCreateItemFromParsingName(WString pszPath, Pointer pbc, GUID riid, PointerByReference ppv);
+    }
+
+    @Structure.FieldOrder({"data1", "data2", "data3", "data4"})
+    public static class GUID extends Structure {
+        public int data1;
+        public short data2;
+        public short data3;
+        public byte[] data4 = new byte[8];
+
+        public GUID() {
+        }
+
+        public static GUID of(String text) {
+            String[] p = text.split("-");
+            GUID g = new GUID();
+            g.data1 = (int) Long.parseLong(p[0], 16);
+            g.data2 = (short) Long.parseLong(p[1], 16);
+            g.data3 = (short) Long.parseLong(p[2], 16);
+            String tail = p[3] + p[4];          // 最后两段合起来才是 8 字节
+            for (int i = 0; i < 8; i++) {
+                g.data4[i] = (byte) Integer.parseInt(tail.substring(i * 2, i * 2 + 2), 16);
+            }
+            return g;
+        }
+    }
+
+    /** 只支持 Windows；调用方负责处理返回值。 */
+    public static boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase().contains("win");
+    }
+
+    /**
+     * 弹出系统的文件夹选择框，返回所选文件夹的绝对路径；用户取消或弹不出时返回 null 或抛异常。
+     * 会等到用户选完才返回，因此放到独立的 STA 线程里执行。
+     */
+    public static String pick(String initialPath) throws Exception {
+        final String[] result = new String[1];
+        final Throwable[] error = new Throwable[1];
+        Thread t = new Thread(() -> {
+            try {
+                result[0] = pickOnCurrentThread(initialPath);
+            } catch (Throwable e) {
+                error[0] = e;
+            }
+        }, "claimcheck-folder-picker");
+        t.setDaemon(true);
+        t.start();
+        t.join();
+        if (error[0] != null) {
+            throw new RuntimeException(String.valueOf(error[0].getMessage()), error[0]);
+        }
+        return result[0];
+    }
+
+    private static String pickOnCurrentThread(String initialPath) {
+        Ole32.INSTANCE.CoInitializeEx(null, COINIT_APARTMENTTHREADED);
+        boolean comOk = false;
+        try {
+            GUID clsid = GUID.of(CLSID_FILE_OPEN_DIALOG);
+            GUID iid = GUID.of(IID_IFILE_DIALOG);
+            PointerByReference pp = new PointerByReference();
+            if (Ole32.INSTANCE.CoCreateInstance(clsid, null, CLSCTX_INPROC_SERVER, iid, pp) != 0
+                    || pp.getValue() == null) {
+                throw new IllegalStateException("创建系统文件夹对话框失败");
+            }
+            comOk = true;
+            Pointer dlg = pp.getValue();
+
+            int options = getInt(dlg, SLOT_GET_OPTIONS);
+            setInt(dlg, SLOT_SET_OPTIONS, options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM
+                    | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
+            call(dlg, SLOT_SET_TITLE, new WString("选择项目文件夹"));
+            call(dlg, SLOT_SET_OK_LABEL, new WString("选择文件夹"));
+
+            if (initialPath != null && !initialPath.isBlank()) {
+                try {
+                    PointerByReference psi = new PointerByReference();
+                    if (Shell32.INSTANCE.SHCreateItemFromParsingName(
+                            new WString(initialPath), null, GUID.of(IID_ISHELL_ITEM), psi) == 0
+                            && psi.getValue() != null) {
+                        call(dlg, SLOT_SET_FOLDER, psi.getValue());
+                    }
+                } catch (Throwable ignore) {
+                    // 起始目录不可用时，对话框从默认位置开始
+                }
+            }
+
+            Function show = fn(dlg, SLOT_SHOW);
+            int hr = show.invokeInt(new Object[]{dlg, null});
+            if (hr != 0) {
+                return null;        // 用户取消
+            }
+
+            Pointer res = new Memory(8);
+            call(dlg, SLOT_GET_RESULT, res);
+            Pointer item = res.getPointer(0);
+            if (item == null) {
+                return null;
+            }
+            Pointer namePtr = new Memory(8);
+            Function getName = fn(item, ITEM_GET_DISPLAY_NAME);
+            getName.invokeVoid(new Object[]{item, SIGDN_FILESYSPATH, namePtr});
+            Pointer name = namePtr.getPointer(0);
+            return name == null ? null : name.getWideString(0);
+        } finally {
+            if (comOk) {
+                try {
+                    Ole32.INSTANCE.CoUninitialize();
+                } catch (Throwable ignore) {
+                }
+            }
+        }
+    }
+
+    private static Function fn(Pointer obj, int slot) {
+        Pointer vtable = obj.getPointer(0);
+        return Function.getFunction(vtable.getPointer((long) slot * 8), Function.THROW_LAST_ERROR);
+    }
+
+    private static void call(Pointer obj, int slot, Object arg) {
+        fn(obj, slot).invokeVoid(new Object[]{obj, arg});
+    }
+
+    private static int getInt(Pointer obj, int slot) {
+        Memory out = new Memory(4);
+        call(obj, slot, out);
+        return out.getInt(0);
+    }
+
+    private static void setInt(Pointer obj, int slot, int value) {
+        fn(obj, slot).invokeVoid(new Object[]{obj, value});
+    }
+}

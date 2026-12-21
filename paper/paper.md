@@ -57,7 +57,7 @@ AI 辅助编程让“代码和文档一起产出”成为常态，但文档中�
 - **确定性**：探针只做事实查询，不调用大模型，不执行被核验项目的代码。
 - **可追溯**：每条结论有证据（file 或 probe 两种类型），file 类型必须给出仓库内相对路径与行号。
 - **安全**：核验数据库配置只存本机 MySQL，不写入代码仓库；接口返回项目信息时清空密码字段。
-- **易部署**：后端一个 war（依赖只有 3 个 jar），前端静态文件可放在同上下文下，单端口访问。
+- **易部署**：后端一个 war（依赖只有 4 个 jar），前端静态文件可放在同上下文下，单端口访问。
 
 ### 2.4 验收标准
 
@@ -145,7 +145,7 @@ AI 辅助编程让“代码和文档一起产出”成为常态，但文档中�
 
 ### 4.1 后端
 
-后端为 Maven war 工程（Java 17、`finalName=claimcheck`），`pom.xml` 依赖仅 `jakarta.servlet-api 6.0.0 (provided)`、`mysql-connector-j 8.3.0`、`gson 2.13.2`。Servlet 用 `@WebServlet` 注解注册（无 web.xml），CORS 与编码由 `@WebFilter("/*") CorsFilter` 处理；统一响应 `Result{code,msg,data}`，异常经 `BizException` 映射为业务码。
+后端为 Maven war 工程（Java 17、`finalName=claimcheck`），`pom.xml` 依赖仅 `jakarta.servlet-api 6.0.0 (provided)`、`mysql-connector-j 8.3.0`、`gson 2.13.2`、`jna 5.13.0`（后者用于在进程内调用 Windows 文件夹选择框）。Servlet 用 `@WebServlet` 注解注册（无 web.xml），CORS 与编码由 `@WebFilter("/*") CorsFilter` 处理；统一响应 `Result{code,msg,data}`，异常经 `BizException` 映射为业务码。
 
 核心类：
 
