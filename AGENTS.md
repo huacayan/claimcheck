@@ -11,7 +11,7 @@ backend/
     filter/    CorsFilter.java
     model/     Project / CheckRun / Claim / Adjudication
     dao/       ProjectDao / RunDao / ClaimDao
-    analyze/   ClaimExtractor（抽声明） Probes（8 种确定性探针） RepoContext（仓库文件遍历） Verifier（一次核验）
+    analyze/   ClaimExtractor（抽声明 + TREE/CONFLICT） Probes（8 类探针 + TREE/CONFLICT） RepoContext（仓库文件遍历） Verifier（一次核验）
     servlet/   Ping / Project / Run / Claim / Stats（@WebServlet 注解路由，无 web.xml）
   src/main/resources/  db.properties.example（真实 db.properties 不入库）
 frontend/
@@ -63,7 +63,8 @@ stop.bat         # 停止 Tomcat
 
 - **三态结论**：`CONFIRMED` 证实 / `REFUTED` 证伪 / `UNSURE` 存疑。拿得到确定性证据才下前两者；探针跑不了、没有数据源（如没有 OpenAPI 规格、没配数据库）一律 `UNSURE`，不允许猜。
 - **claim_key 是跨运行比对的键**：FILE 用文件名小写；数量类用规则名（同一规则只有一条，值变→compare 里显示「变化」）；DATA_COUNT 用 `DATA_COUNT:<noun>`；NPM_SCRIPT 用脚本名；ROLE / TECH 用标识名。改 key 会让基线对比把同一件事拆成「消失 + 新增」。
-- **抽取只做 8 类（ClaimExtractor）**：FILE / JAR_COUNT / TABLE_COUNT / ENDPOINT_COUNT / DATA_COUNT / NPM_SCRIPT / ROLE / TECH。宁可漏抽，不可乱抽；每类必须有确定性探针。
+- **抽取只做 8 类（ClaimExtractor）**：FILE / JAR_COUNT / TABLE_COUNT / ENDPOINT_COUNT / DATA_COUNT / NPM_SCRIPT / ROLE / TECH + 2 项专项检查：`TREE`（目录树代码块 ├──/└── 缩进还原完整相对路径）与 `CONFLICT`（同 key 两处声称值区间不相交，判存疑）。宁可漏抽，不可乱抽；每类必须有确定性探针。
+- **数量与版本口径**：数量类支持阿拉伯/中文数字（二~九十九，单独“一”不抽）、约数（±20%）、区间、≥/≤，规范成 `NumSpec` 文本（`607`、`约 20`、`5~6`、`≥ 20`、`≤ 20`）；`JAR_COUNT` 同句带体积时写成 `607 / 23MB` 并容差 10%；`TECH` 带主版本（`vue 3`、`servlet 6`、`mysql 8`）时与依赖实际主版本比对，不等判证伪。
 - **引用与豁免不算声明**：引号（「」『』“”）内是引用/举例不抽；`<!-- claimcheck:ignore-start/end -->` 之间、带 `claimcheck:ignore-line` 的行不抽；`.gitignore` 忽略的文件找不到判 `UNSURE`（本地/生成文件本就不入库）。
 - **探针必须是确定性的**（Probes）：文件遍历只读、跳过 node_modules/target/dist/release 等；不执行被核验项目的代码；数据库只执行 `SHOW TABLES` 与 `SELECT COUNT(*)`。
 - **不把被核验仓库的密钥写进仓库**：`db.properties` 已 gitignore；项目表的 `db_password` 接口返回时置空，编辑时留空表示沿用旧密码。
@@ -75,7 +76,7 @@ stop.bat         # 停止 Tomcat
 - Windows PowerShell 5.1 用管道喂 UTF-8 SQL 会乱码，建库用 `cmd /c "... < schema.sql"` 或 `--default-character-set=utf8mb4`。
 - 本机受限环境里 `~/.m2` 不可写：用 `-Dmaven.repo.local=lib`（lib 目录为离线仓库，已 gitignore）；`npm install` 要加 `--ignore-scripts`；`npm run build` 需要放行 esbuild 子进程。
 - 前端生产环境 API 前缀按当前页面目录拼（`resolveBaseURL()`），部署上下文变 `/claimcheck/` 也能用；开发期走 Vite 代理。
-- 不要把 `README` 里声称的命令写死在代码里；演示文案要跟 `paper/paper.md` 的数字一致（47 条 / 38 证实 / 8 证伪 / 1 存疑）。
-- 修改 `ClaimExtractor` 后，用一份真实项目的 README 回归一遍（例如 `POST /api/projects/1/run`），确认三态分布仍是 38/8/1。
+- 不要把 `README` 里声称的命令写死在代码里；演示文案要跟 `paper/paper.md` 的数字一致（78 条 / 61 证实 / 14 证伪 / 3 存疑）。
+- 修改 `ClaimExtractor` 后，用一份真实项目的 README 回归一遍（例如 `POST /api/projects/1/run`），确认三态分布仍是 61/14/3。
 - `DATA_COUNT` 的口径：先数仓库 `.sql` 的 `INSERT INTO` 元组（“灌完后 N 条”说的是种子脚本），在线库 `COUNT(*)` 只作参考证据；不要把在线库当主判定源，用户会改库。
 - 「选择文件夹…」的主路径是后端 `POST /api/fs/pick`：在 JVM 进程内用 JNA 直接调 Windows Shell 的 `IFileOpenDialog`（`FOS_PICKFOLDERS`）弹 Windows 10/11 新版资源管理器样式文件夹选择框（面包屑、搜索、左侧导航），代码在 `common/FolderPicker.java`，**不启动子进程**；失败/非 Windows 时前端自动退回 `GET /api/fs/dirs` 的网页内目录浏览。旧版用 `powershell.exe` 内联 C# 的做法已废弃：Tomcat 的 JVM 在某些环境（如 Agent 沙箱）里无法创建 powershell 子进程（CreateProcess error=5），弹不出框。

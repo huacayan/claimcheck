@@ -46,6 +46,10 @@ public final class Probes {
                     return roleExists(ctx, d);
                 case "TECH":
                     return tech(ctx, d);
+                case "TREE":
+                    return treePath(ctx, d);
+                case "CONFLICT":
+                    return conflictProbe(d);
                 default:
                     return ProbeResult.unsure("未实现的规则类型：" + d.ruleId);
             }
@@ -81,26 +85,40 @@ public final class Probes {
                 "在仓库（排除 node_modules / target / dist 等构建目录）中找不到 " + d.expected);
     }
 
-    /** 被仓库 .gitignore 忽略的文件本来就不入库：找不到时不能判「文档有误」 */
+    /** 被仓库 .gitignore 忽略的文件本来就不入库：找不到时不能判「文档有误」。支持 ! 反选、** 与目录模式 */
     private static boolean gitIgnored(RepoContext ctx, String relPath) {
         String text = ctx.read(".gitignore", 200_000);
         if (text == null) return false;
         String path = relPath.toLowerCase();
         String base = path.contains("/") ? path.substring(path.lastIndexOf('/') + 1) : path;
+        boolean ignored = false;
         for (String ln : text.split("\r?\n")) {
             String p = ln.trim();
-            if (p.isEmpty() || p.startsWith("#") || p.startsWith("!")) continue;
-            if (p.endsWith("/")) p = p.substring(0, p.length() - 1);
+            if (p.isEmpty() || p.startsWith("#")) continue;
+            boolean neg = p.startsWith("!");
+            if (neg) p = p.substring(1).trim();
+            if (p.isEmpty()) continue;
+            boolean dirOnly = p.endsWith("/");
+            if (dirOnly) p = p.substring(0, p.length() - 1);
+            boolean anchored = p.startsWith("/");
+            if (anchored) p = p.substring(1);
             p = p.toLowerCase();
             if (p.isEmpty()) continue;
             Pattern rx = glob(p);
-            if (p.contains("/")) {
-                if (rx.matcher(path).matches() || path.endsWith("/" + p)) return true;
-            } else if (rx.matcher(base).matches()) {
-                return true;
+            boolean hit;
+            if (p.contains("/") || anchored) {
+                hit = rx.matcher(path).matches()
+                        || path.startsWith(p + "/")
+                        || path.contains("/" + p + "/");
+            } else if (dirOnly) {
+                hit = path.equals(p) || path.startsWith(p + "/") || path.contains("/" + p + "/")
+                        || rx.matcher(base).matches();
+            } else {
+                hit = rx.matcher(base).matches();
             }
+            if (hit) ignored = !neg;
         }
-        return false;
+        return ignored;
     }
 
     private static Pattern glob(String g) {
@@ -122,7 +140,10 @@ public final class Probes {
     // ------------------------------------------------------------- JAR_COUNT
 
     private static ProbeResult jarCount(RepoContext ctx, ClaimDraft d) {
-        int expected = parseInt(d.expected, -1);
+        NumSpec spec = NumSpec.parse(d.expected);
+        if (spec == null) {
+            return ProbeResult.unsure("声明解析不了").ev("probe", null, null, null, "无法解析声明值：" + d.expected);
+        }
         List<String> jars = new ArrayList<>();
         long bytes = 0;
         for (String f : ctx.files()) {
@@ -136,17 +157,45 @@ public final class Probes {
             return ProbeResult.unsure("没有 lib 目录 jar").ev("probe", null, null, null,
                     "仓库里没有发现 lib 目录下的 jar 文件");
         }
-        String actual = jars.size() + " 个";
-        ProbeResult r = jars.size() == expected ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
-        r.ev("probe", null, null, null, "在 lib 目录下数到 " + jars.size() + " 个 jar，合计约 " + (bytes / 1024 / 1024) + " MB");
+        int count = jars.size();
+        double mb = bytes / 1024.0 / 1024.0;
+        Double sizeClaim = parseSizeMB(d.expected);
+        boolean countOk = spec.matches(count);
+        boolean sizeOk = true;
+        if (sizeClaim != null) {
+            double tol = Math.max(1.0, sizeClaim * 0.10);
+            sizeOk = Math.abs(mb - sizeClaim) <= tol;
+        }
+        String mbText = String.format(java.util.Locale.ROOT, "%.1f", mb);
+        String actual = count + " 个";
+        if (sizeClaim != null) actual += " / " + mbText + "MB";
+        ProbeResult r = (countOk && sizeOk) ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
+        r.ev("probe", null, null, null, "在 lib 目录下数到 " + count + " 个 jar，合计约 " + mbText + " MB"
+                + (sizeClaim != null ? "（文档写 " + d.expected + "，体积比较容差 10%）" : ""));
         for (int i = 0; i < Math.min(3, jars.size()); i++) r.ev("file", jars.get(i), null, null, "jar 文件");
         return r;
+    }
+
+    /** 从 “607 / 23MB” 这类声明里取体积（MB）；没有则 null */
+    private static Double parseSizeMB(String expected) {
+        if (expected == null) return null;
+        int ix = expected.indexOf(" / ");
+        if (ix < 0) return null;
+        String s = expected.substring(ix + 3).trim().toUpperCase(java.util.Locale.ROOT);
+        try {
+            if (s.endsWith("GB")) return Double.parseDouble(s.substring(0, s.length() - 2)) * 1024.0;
+            if (s.endsWith("MB")) return Double.parseDouble(s.substring(0, s.length() - 2));
+        } catch (Exception ignored) { }
+        return null;
     }
 
     // ----------------------------------------------------------- TABLE_COUNT
 
     private static ProbeResult tableCount(RepoContext ctx, ClaimDraft d) {
-        int expected = parseInt(d.expected, -1);
+        NumSpec spec = NumSpec.parse(d.expected);
+        if (spec == null) {
+            return ProbeResult.unsure("声明解析不了").ev("probe", null, null, null, "无法解析声明值：" + d.expected);
+        }
         Pattern p = Pattern.compile("(?i)CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?[`\"\\[]?([A-Za-z0-9_]+)");
         LinkedHashMap<String, String[]> tables = new LinkedHashMap<>();
         for (String f : ctx.files()) {
@@ -167,7 +216,7 @@ public final class Probes {
         }
         int count = tables.size();
         String actual = count + " 张";
-        ProbeResult r = count == expected ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
+        ProbeResult r = spec.matches(count) ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
         r.ev("probe", null, null, null, "扫描 sql 文件里的 CREATE TABLE（按表名去重）：" + String.join("、", tables.keySet()));
         int n = 0;
         for (Map.Entry<String, String[]> e : tables.entrySet()) {
@@ -180,7 +229,10 @@ public final class Probes {
     // -------------------------------------------------------- ENDPOINT_COUNT
 
     private static ProbeResult endpointCount(RepoContext ctx, ClaimDraft d) {
-        int expected = parseInt(d.expected, -1);
+        NumSpec spec = NumSpec.parse(d.expected);
+        if (spec == null) {
+            return ProbeResult.unsure("声明解析不了").ev("probe", null, null, null, "无法解析声明值：" + d.expected);
+        }
         List<String> specs = new ArrayList<>();
         for (String f : ctx.files()) {
             String lf = f.toLowerCase();
@@ -190,16 +242,15 @@ public final class Probes {
             }
         }
         if (specs.isEmpty()) {
-            return ProbeResult.unsure("无法自动核验").ev("probe", null, null, null,
-                    "仓库中没有 OpenAPI/Swagger 规格文件；文档里的接口清单是自然语言表格，无法作为机器可读契约核对数量");
+            return endpointFromAnnotations(ctx, spec);
         }
-        String spec = specs.get(0);
-        String text = ctx.read(spec);
+        String specFile = specs.get(0);
+        String text = ctx.read(specFile);
         if (text == null) {
-            return ProbeResult.unsure("规格文件读不到").ev("probe", null, null, null, "读取 " + spec + " 失败");
+            return ProbeResult.unsure("规格文件读不到").ev("probe", null, null, null, "读取 " + specFile + " 失败");
         }
         int count = 0;
-        if (spec.toLowerCase().endsWith(".json")) {
+        if (specFile.toLowerCase().endsWith(".json")) {
             Matcher m = Pattern.compile("(?i)\"(get|post|put|delete|patch|head|options)\"\\s*:\\s*\\{").matcher(text);
             while (m.find()) count++;
         } else {
@@ -207,15 +258,57 @@ public final class Probes {
             while (m.find()) count++;
         }
         String actual = count + " 个";
-        ProbeResult r = count == expected ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
-        r.ev("file", spec, null, null, "统计 OpenAPI paths 下的 HTTP 方法数：" + count);
+        ProbeResult r = spec.matches(count) ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
+        r.ev("file", specFile, null, null, "统计 OpenAPI paths 下的 HTTP 方法数：" + count);
+        return r;
+    }
+
+    /** 没有 OpenAPI 规格时的退化数据源：数源码里的路由注解（Spring 风格 @GetMapping 等 + 带路径的 @WebServlet） */
+    private static ProbeResult endpointFromAnnotations(RepoContext ctx, NumSpec spec) {
+        Pattern ann = Pattern.compile(
+                "@(?:get|post|put|delete|patch)Mapping\\s*\\(\\s*(?:value\\s*=\\s*)?[\"']([^\"']+)[\"']"
+                        + "|@RequestMapping\\s*\\(\\s*(?:value\\s*=\\s*)?[\"']([^\"']+)[\"']"
+                        + "|@WebServlet\\s*\\(\\s*(?:urlPatterns\\s*=\\s*)?\\{?\\s*[\"']([^\"']+)[\"']");
+        List<String> paths = new ArrayList<>();
+        List<String[]> ev = new ArrayList<>();
+        Set<String> uniq = new LinkedHashSet<>();
+        for (String f : ctx.files()) {
+            String lf = f.toLowerCase();
+            if (!lf.endsWith(".java") && !lf.endsWith(".kt")) continue;
+            String text = ctx.read(f);
+            if (text == null) continue;
+            Matcher m = ann.matcher(text);
+            while (m.find()) {
+                String pth = m.group(1) != null ? m.group(1) : (m.group(2) != null ? m.group(2) : m.group(3));
+                if (pth == null) continue;
+                if (uniq.add(f + "#" + pth)) {
+                    paths.add(pth);
+                    ev.add(new String[]{f, String.valueOf(1 + countLines(text, m.start()))});
+                }
+            }
+        }
+        if (paths.isEmpty()) {
+            return ProbeResult.unsure("无法自动核验").ev("probe", null, null, null,
+                    "仓库中没有 OpenAPI/Swagger 规格文件，也没有可数的路由注解（@GetMapping / @RequestMapping / @WebServlet 等）；文档里的接口清单是自然语言，无法作为机器可读契约核对数量");
+        }
+        int count = paths.size();
+        String actual = count + " 个";
+        ProbeResult r = spec.matches(count) ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
+        r.ev("probe", null, null, null,
+                "没有 OpenAPI 规格，改为统计源码里的路由注解（@GetMapping/@PostMapping/@RequestMapping 的路径，带路径的 @WebServlet）：" + count + " 处");
+        for (int i = 0; i < Math.min(6, ev.size()); i++) {
+            r.ev("file", ev.get(i)[0], parseInt(ev.get(i)[1], 1), paths.get(i), null);
+        }
         return r;
     }
 
     // ------------------------------------------------------------- DATA_COUNT
 
     private static ProbeResult dataCount(RepoContext ctx, Project p, ClaimDraft d) {
-        int expected = parseInt(d.expected, -1);
+        NumSpec spec = NumSpec.parse(d.expected);
+        if (spec == null) {
+            return ProbeResult.unsure("声明解析不了").ev("probe", null, null, null, "无法解析声明值：" + d.expected);
+        }
         String noun = d.claimKey.substring("DATA_COUNT:".length());
         List<String> candidates = switch (noun) {
             case "cat" -> List.of("cat", "cats");
@@ -230,7 +323,7 @@ public final class Probes {
         LiveHit live = liveCount(p, candidates);
         if (seed != null) {
             String actual = seed.count + unitOf(noun);
-            ProbeResult r = seed.count == expected ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
+            ProbeResult r = spec.matches(seed.count) ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
             r.ev("file", seed.file, seed.line, "INSERT INTO " + seed.table,
                     "种子脚本里 INSERT INTO " + seed.table + " 共 " + seed.count + " 行；文档说“灌完后 N 条”应对照这里，而不是当前在线库");
             if (live != null) {
@@ -243,7 +336,7 @@ public final class Probes {
         // 2) 仓库没有种子脚本时，才看在线库
         if (live != null) {
             String actual = live.count + unitOf(noun);
-            ProbeResult r = live.count == expected ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
+            ProbeResult r = spec.matches(live.count) ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
             r.ev("probe", null, null, "SELECT COUNT(*) FROM " + live.table + " -> " + live.count,
                     "在 " + live.url + " 执行计数，表 " + live.table + " 实际 " + live.count + " 行");
             return r;
@@ -444,21 +537,96 @@ public final class Probes {
             String text = ctx.read(f, 200_000);
             if (text == null) continue;
             scanned++;
-            Matcher m = p.matcher(text);
+            String clean = stripComments(text, lf);
+            Matcher m = p.matcher(clean);
             if (m.find()) {
-                int ln = 1 + countLines(text, m.start());
+                int ln = 1 + countLines(clean, m.start());
                 return ProbeResult.confirmed("源码出现在 " + f + ":" + ln)
-                        .ev("file", f, ln, lineText(text, ln), "角色标识 " + token + " 在源码中作为独立词出现");
+                        .ev("file", f, ln, lineText(text, ln), "角色标识 " + token + " 在源码（剔除注释）中作为独立词出现");
             }
         }
         return ProbeResult.refuted("源码中未出现").ev("probe", null, null, null,
-                "扫描了 " + scanned + " 个源码文件，没有找到独立词 " + token + "（大小写敏感）");
+                "扫描了 " + scanned + " 个源码文件（已剔除注释），没有找到独立词 " + token + "（大小写敏感）");
+    }
+
+    /** 把注释内容替换为空格（保留换行，行号不变）；字符串字面量保留（角色名常出现在常量/字面量里） */
+    private static String stripComments(String text, String lf) {
+        boolean javaLike = lf.endsWith(".java") || lf.endsWith(".ts") || lf.endsWith(".tsx") || lf.endsWith(".js")
+                || lf.endsWith(".mjs") || lf.endsWith(".vue") || lf.endsWith(".kt");
+        boolean sqlLike = lf.endsWith(".sql");
+        boolean xmlLike = lf.endsWith(".xml");
+        boolean propLike = lf.endsWith(".properties");
+        if (!javaLike && !sqlLike && !xmlLike && !propLike) return text;
+        int n = text.length();
+        StringBuilder sb = new StringBuilder(n);
+        int i = 0;
+        while (i < n) {
+            char c = text.charAt(i);
+            if (javaLike && (c == '"' || c == '\'' || c == '`')) {
+                char q = c;
+                sb.append(c);
+                i++;
+                while (i < n) {
+                    char d = text.charAt(i);
+                    sb.append(d);
+                    if (d == '\\' && i + 1 < n) { sb.append(text.charAt(i + 1)); i += 2; continue; }
+                    i++;
+                    if (d == q || d == '\n') break;
+                }
+                continue;
+            }
+            if (javaLike && c == '/' && i + 1 < n && text.charAt(i + 1) == '/') {
+                while (i < n && text.charAt(i) != '\n') { sb.append(' '); i++; }
+                continue;
+            }
+            if ((javaLike || sqlLike) && c == '/' && i + 1 < n && text.charAt(i + 1) == '*') {
+                sb.append("  "); i += 2;
+                while (i < n && !(text.charAt(i) == '*' && i + 1 < n && text.charAt(i + 1) == '/')) {
+                    sb.append(text.charAt(i) == '\n' ? '\n' : ' '); i++;
+                }
+                if (i < n) { sb.append("  "); i += 2; }
+                continue;
+            }
+            if (sqlLike && c == '-' && i + 1 < n && text.charAt(i + 1) == '-') {
+                while (i < n && text.charAt(i) != '\n') { sb.append(' '); i++; }
+                continue;
+            }
+            if (sqlLike && (c == '\'' || c == '"')) {
+                char q = c;
+                sb.append(c); i++;
+                while (i < n) {
+                    char d = text.charAt(i); sb.append(d);
+                    if (d == '\\' && i + 1 < n) { sb.append(text.charAt(i + 1)); i += 2; continue; }
+                    if (d == q) { break; }
+                    if (d == '\n') break;
+                    i++;
+                }
+                if (i < n) i++;
+                continue;
+            }
+            if (xmlLike && c == '<' && i + 3 < n && text.startsWith("<!--", i)) {
+                while (i < n && !text.startsWith("-->", i)) {
+                    sb.append(text.charAt(i) == '\n' ? '\n' : ' '); i++;
+                }
+                if (i < n) { sb.append("   "); i += 3; }
+                continue;
+            }
+            if (propLike && (i == 0 || text.charAt(i - 1) == '\n') && (c == '#' || c == '!')) {
+                while (i < n && text.charAt(i) != '\n') { sb.append(' '); i++; }
+                continue;
+            }
+            sb.append(c);
+            i++;
+        }
+        return sb.toString();
     }
 
     // ------------------------------------------------------------------ TECH
 
     private static ProbeResult tech(RepoContext ctx, ClaimDraft d) {
-        String key = d.expected;
+        String[] parts = d.expected.trim().split("\\s+", 2);
+        String key = parts[0];
+        String claimedVer = parts.length > 1 ? parts[1].trim() : null;
         Map<String, String> pkgDeps = new LinkedHashMap<>();
         List<String> pkgFiles = new ArrayList<>();
         List<String> pomFiles = new ArrayList<>();
@@ -508,19 +676,29 @@ public final class Probes {
             case "vite":
             case "typescript":
             case "electron":
-                return pkgDep(key, pkgDeps, pkgFiles);
+                return pkgDep(key, pkgDeps, pkgFiles, claimedVer);
             case "gson":
-                return pomDep(pom, pomFile, "gson", "Gson");
+                return pomDep(pom, pomFile, "gson", "Gson", claimedVer);
             case "mysql":
-                return pomDep(pom.toLowerCase(), pomFile, "mysql", "mysql-connector-j");
+                return pomDep(pom, pomFile, "mysql", "mysql-connector-j", claimedVer);
             case "servlet":
-                return pomDep(pom.toLowerCase(), pomFile, "jakarta.servlet", "jakarta.servlet-api");
+                return pomDep(pom, pomFile, "jakarta.servlet", "jakarta.servlet-api", claimedVer);
             case "tomcat":
                 if (pomFile == null) {
                     return ProbeResult.unsure("无 pom.xml").ev("probe", null, null, null,
                             "仓库里没有 pom.xml，无法从依赖判断 Tomcat 版本");
                 }
                 if (pom.toLowerCase().contains("jakarta.servlet")) {
+                    if (claimedVer != null) {
+                        String major = majorOf(claimedVer);
+                        try {
+                            if (major != null && Integer.parseInt(major) < 10) {
+                                return ProbeResult.refuted("jakarta.servlet 需 Tomcat 10+")
+                                        .ev("file", pomFile, lineOf(pom, "jakarta.servlet"), "jakarta.servlet",
+                                                "文档声称 Tomcat " + claimedVer + "，但 pom 依赖 jakarta.servlet（Servlet 6，需 Tomcat 10+）");
+                            }
+                        } catch (Exception ignored) { }
+                    }
                     return ProbeResult.confirmed("需 Tomcat 10+（11 兼容）")
                             .ev("file", pomFile, lineOf(pom, "jakarta.servlet"), "jakarta.servlet",
                                     "pom 依赖 jakarta.servlet-api，属 Servlet 6 / Tomcat 10+ 系列");
@@ -530,9 +708,9 @@ public final class Probes {
                 if (pomFile != null) return ProbeResult.confirmed("pom.xml").ev("file", pomFile, null, null, "存在 Maven 构建文件");
                 return ProbeResult.refuted("无 pom.xml");
             case "spring-boot":
-                return pomDep(pom, pomFile, "spring-boot", "spring-boot");
+                return pomDep(pom, pomFile, "spring-boot", "spring-boot", claimedVer);
             case "mybatis-plus":
-                return pomDep(pom, pomFile, "mybatis-plus", "mybatis-plus");
+                return pomDep(pom, pomFile, "mybatis-plus", "mybatis-plus", claimedVer);
             case "fastapi":
                 if (py.toLowerCase().contains("fastapi")) return ProbeResult.confirmed("requirements/pyproject 含 fastapi").ev("probe", null, null, null, "Python 依赖清单里声明了 fastapi");
                 if (py.isEmpty() && pkgDeps.isEmpty() && pomFiles.isEmpty()) return ProbeResult.unsure("无依赖清单");
@@ -563,7 +741,7 @@ public final class Probes {
         }
     }
 
-    private static ProbeResult pkgDep(String dep, Map<String, String> pkgDeps, List<String> pkgFiles) {
+    private static ProbeResult pkgDep(String dep, Map<String, String> pkgDeps, List<String> pkgFiles, String claimedVer) {
         if (pkgFiles.isEmpty()) {
             return ProbeResult.unsure("无 package.json").ev("probe", null, null, null, "仓库里没有 package.json，无法核对前端依赖");
         }
@@ -572,21 +750,81 @@ public final class Probes {
             int at = v.lastIndexOf('@');
             String ver = at > 0 ? v.substring(0, at) : v;
             String file = at > 0 ? v.substring(at + 1) : pkgFiles.get(0);
-            return ProbeResult.confirmed(ver).ev("file", file, null, null, "package.json 声明依赖 " + dep + " = " + ver);
+            if (claimedVer != null) {
+                String cm = majorOf(claimedVer);
+                String am = majorOf(ver);
+                if (cm != null && am != null && !cm.equals(am)) {
+                    return ProbeResult.refuted(ver).ev("file", file, null, null,
+                            "文档声称 " + dep + " 主版本 " + claimedVer + "，package.json 声明 " + dep + " = " + ver + "（主版本不符）");
+                }
+            }
+            return ProbeResult.confirmed(ver).ev("file", file, null, null,
+                    "package.json 声明依赖 " + dep + " = " + ver + (claimedVer != null ? "（文档声称主版本 " + claimedVer + "）" : ""));
         }
         return ProbeResult.refuted("未声明").ev("probe", null, null, null, "package.json 的 dependencies / devDependencies 里没有 " + dep);
     }
 
-    private static ProbeResult pomDep(String pom, String pomFile, String needle, String label) {
+    private static ProbeResult pomDep(String pom, String pomFile, String needle, String label, String claimedVer) {
         if (pomFile == null) {
             return ProbeResult.unsure("无 pom.xml").ev("probe", null, null, null, "仓库里没有 pom.xml，无法核对 Maven 依赖");
         }
         int idx = pom.toLowerCase().indexOf(needle.toLowerCase());
         if (idx >= 0) {
             int ln = 1 + countLines(pom, idx);
-            return ProbeResult.confirmed(label).ev("file", pomFile, ln, lineText(pom, ln), "pom.xml 中出现 " + needle);
+            String v = pomVersion(pom, idx);
+            String actual = v != null ? v : label;
+            if (claimedVer != null && v != null) {
+                String cm = majorOf(claimedVer);
+                String am = majorOf(v);
+                if (cm != null && am != null && !cm.equals(am)) {
+                    return ProbeResult.refuted(actual).ev("file", pomFile, ln, lineText(pom, ln),
+                            "文档声称 " + needle + " 主版本 " + claimedVer + "，pom 里的依赖版本是 " + v + "（主版本不符）");
+                }
+            }
+            return ProbeResult.confirmed(actual).ev("file", pomFile, ln, lineText(pom, ln),
+                    "pom.xml 中出现 " + needle + (v != null ? "，版本 " + v : ""));
         }
         return ProbeResult.refuted("未声明").ev("probe", null, null, null, "pom.xml 里没有 " + needle);
+    }
+
+    /** 从命中位置往后找最近的 <version>…</version> */
+    private static String pomVersion(String pom, int idx) {
+        int end = Math.min(pom.length(), idx + 500);
+        Matcher m = Pattern.compile("<version>\\s*([^<\\s]+)\\s*</version>").matcher(pom.substring(idx, end));
+        return m.find() ? m.group(1) : null;
+    }
+
+    /** 取版本串的主版本号（第一个数字段）；取不到返回 null */
+    private static String majorOf(String v) {
+        if (v == null) return null;
+        Matcher m = Pattern.compile("(\\d+)").matcher(v);
+        return m.find() ? m.group(1) : null;
+    }
+
+    // ------------------------------------------------------------------ TREE
+
+    private static ProbeResult treePath(RepoContext ctx, ClaimDraft d) {
+        String rel = d.expected.replace('\\', '/');
+        boolean dir = rel.endsWith("/");
+        while (rel.endsWith("/")) rel = rel.substring(0, rel.length() - 1);
+        if (rel.isEmpty() || rel.contains("..") || rel.startsWith("/")) {
+            return ProbeResult.unsure("路径不可核").ev("probe", null, null, null, "目录树路径不可用：" + d.expected);
+        }
+        java.nio.file.Path p = ctx.root.resolve(rel);
+        boolean ok = dir ? Files.isDirectory(p) : Files.isRegularFile(p);
+        if (ok) {
+            return ProbeResult.confirmed("存在")
+                    .ev("probe", null, null, null, "目录树清单条目（├── / └── 缩进还原）" + d.expected + " 在仓库中存在");
+        }
+        return ProbeResult.refuted("不存在")
+                .ev("probe", null, null, null, "按目录树缩进还原出完整相对路径 " + rel + "（" + (dir ? "目录" : "文件") + "），仓库里找不到");
+    }
+
+    // -------------------------------------------------------------- CONFLICT
+
+    private static ProbeResult conflictProbe(ClaimDraft d) {
+        return ProbeResult.unsure("文档内矛盾").ev("probe", null, null, null,
+                "同一 claim_key 在文档里出现多个不一致的声称值：" + d.expected + "；无法判断哪一处为准，需人工裁决");
     }
 
     // ----------------------------------------------------------------- utils

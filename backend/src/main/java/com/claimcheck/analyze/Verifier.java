@@ -38,7 +38,8 @@ public final class Verifier {
             throw new BizException(400, "文档读取失败：" + e.getMessage());
         }
 
-        List<ClaimDraft> drafts = ClaimExtractor.extract(text);
+        String repoRootName = root.getFileName() == null ? null : root.getFileName().toString();
+        List<ClaimDraft> drafts = ClaimExtractor.extract(text, repoRootName);
         RepoContext ctx = new RepoContext(root);
         RunDao runDao = new RunDao();
         ClaimDao claimDao = new ClaimDao();

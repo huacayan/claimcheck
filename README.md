@@ -9,7 +9,7 @@
 
 ## 一、它解决什么
 
-工程文档（README、AGENTS.md、论文稿）里的声明是自然语言，没人逐条核对。ClaimCheck 处理 8 类能被机器验证的声明：
+工程文档（README、AGENTS.md、论文稿）里的声明是自然语言，没人逐条核对。ClaimCheck 处理 8 类能被机器验证的声明，外加两项专项检查（目录树 TREE、文档内矛盾 CONFLICT）：
 
 <!-- claimcheck:ignore-start 本表是规则说明，示例文字不是对本仓库的声明 -->
 | 规则 | 文档里长什么样 | 数据源 |
@@ -21,12 +21,16 @@
 | DATA_COUNT | 「N 只猫 / N 条事件 / N 名志愿者 / N 个账号」 | 仓库 `.sql` 里 `INSERT INTO` 的元组数；在线库 `COUNT(*)` 只作参考 |
 | NPM_SCRIPT | `npm run dev` | `package.json` 的 `scripts` |
 | ROLE | `ADMIN`、`ZONE_ADMIN`、`VOLUNTEER` | 源码里的独立词（大小写敏感） |
-| TECH | `Vue 3`、`Element Plus`、`MySQL`、`Gson` | `package.json` / `pom.xml` / requirements / Dockerfile |
+| TECH | `Vue 3`、`Element Plus`、`MySQL`、`Gson` | `package.json` / `pom.xml` / requirements / Dockerfile（带主版本时比主版本） |
+| TREE | 目录树代码块里的 `├──` / `└──` 条目 | 按缩进还原完整相对路径，比对文件系统（文件/目录是否存在） |
+| CONFLICT | 同一 `claim_key` 在文档里出现两个不一致的声称值 | 不需要仓库：判存疑（无法判断哪处为准，交人工裁决） |
 <!-- claimcheck:ignore-end -->
 
 每个规则配一个**确定性探针**，每条结论都带证据（仓库内相对路径、行号、实际值）；**拿不到证据就写存疑，不猜、不编**。
 
-一次实测（一份 2 万字的真实项目 README）：**47 条声明，证实 38 / 证伪 8 / 存疑 1，用时不到 1 秒**。证伪里包括数量对不上（文档写「`lib/` 有 607 个 jar」，实际数到 68 个）、文件对不上（目录树列的 6 个 `.bat` 脚本仓库里一个都没有）；存疑的是「有 N 个接口」但仓库没有 OpenAPI 规格，机器读不了接口清单。
+数量类的写法也能读：「约 20 个」「近 30 张」「超过 40 条」「5~6 张」「六张表」都能抽出来，按区间判定；`JAR_COUNT` 带上体积时（「607 个 jar / 23MB」）连体积一起比（容差 10%）；`TECH` 带主版本时（Vue 3、Servlet 6）会拿依赖的实际主版本比，不等就证伪。
+
+一次实测（一份 2 万字的真实项目 README）：**78 条声明，证实 61 / 证伪 14 / 存疑 3，用时约 1.5 秒**。证伪里包括数量对不上（文档写「`lib/` 有 607 个 jar」，实际数到 68 个）、文件对不上（目录树列的 6 个 `.bat` 脚本仓库里一个都没有）、目录树里列的 `frontend/src/store/` 不存在；存疑的是「45 个接口」（没有 OpenAPI 规格、也没有可数的路由注解）与 2 条文档内矛盾（同文档两处对同一件事写法不同）。
 
 ## 二、功能
 
@@ -53,8 +57,8 @@ claimcheck/
 │       ├── filter/CorsFilter.java
 │       ├── model/                 Project / CheckRun / Claim / Adjudication
 │       ├── dao/                   ProjectDao / RunDao / ClaimDao
-│       ├── analyze/               ClaimExtractor（抽 8 类声明）/ Probes（8 种探针）
-│       │                          / RepoContext（仓库文件遍历）/ RepoInspector（自动识别）/ Verifier（一次核验）
+│       ├── analyze/               ClaimExtractor（抽 8 类声明 + TREE/CONFLICT）/ Probes（确定性探针）
+│       │                          / NumSpec（数量规格）/ RepoContext（仓库文件遍历）/ RepoInspector（自动识别）/ Verifier（一次核验）
 │       └── servlet/               Ping / Project / Run / Claim / Stats / Fs
 ├── frontend/                      Vue 3 + Vite + Element Plus + ECharts
 │   └── src/  api/ router/ views/（Projects.vue、RunReport.vue）
@@ -181,9 +185,11 @@ npm run build          # → dist/
 - 文档里提到的**运行时生成文件 / 被 `.gitignore` 忽略的本地文件**找不到时判「存疑」（本就不入库）；**第三方库内部路径**（`node_modules/...`）因为不扫该目录会被判不存在，属于误报，用「裁决 = 接受现状」处理。
 - 引号（`「」`、`『』`、`“”`）内是引用/举例（如「607 个 jar」），不抽取；规则说明表这类“示例不是声明”的段落，用 HTML 注释 `<!-- claimcheck:ignore-start -->` / `<!-- claimcheck:ignore-end -->` 包住，单行加 `<!-- claimcheck:ignore-line -->`。
 - `FILE` 只核对名字/路径后缀，不核对内容描述是否与文件实际功能一致。
-- `ENDPOINT_COUNT` 只认 OpenAPI/Swagger 规格；自然语言接口表格一律存疑。
-- 同一篇文档里同类数量声明只取第一次出现，不处理多处互相矛盾。
-- 被核验仓库遍历时跳过 `node_modules / target / dist / release / tmp / .git / .venv` 等目录。
+- `ENDPOINT_COUNT` 优先认 OpenAPI/Swagger 规格；没有规格时退化到数源码里的路由注解（`@GetMapping/@PostMapping/@RequestMapping` 的路径、带路径的 `@WebServlet`）；两者都没有一律存疑（如用 web.xml + BaseServlet 自行分发的项目）。
+- `TREE` 按代码块里 `├──` / `└──` 的缩进（每 4 列一级）还原完整相对路径；首行目录名若与仓库根同名则当项目根忽略，不同名（如 `src/`）当树根前缀；非标准缩进的图会还原错。
+- `CONFLICT` 只在同一 `claim_key` 两处声称值的区间完全不相交时产生（数量类），判存疑不判证伪；不同话题（如“某只猫有 3 条事件”与“共 41 条事件”）也会被标出，需人工裁决。
+- 同一篇文档里同一类声明只取第一次出现（作为主判定）；第二次起不同值另记一条 `CONFLICT`。
+- 被核验仓库遍历时跳过 `node_modules / target / dist / release / tmp / .git / .venv / .hana` 等目录。
 
 ## 八、许可
 

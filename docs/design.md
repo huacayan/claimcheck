@@ -53,7 +53,7 @@ flowchart TB
 1. 前端 `POST /api/projects/{id}/run`。
 2. `ProjectServlet` 取项目 → 调 `Verifier.verify(project)`。
 3. `Verifier` 读文档（`docPath`，默认 `README.md`），记 `doc_sha256`、`doc_chars`。
-4. `ClaimExtractor.extract(text)` 按 8 类句式抽声明（每条：`ruleId`、`claimKey`、`docLine`、`expected`）；引号内、`claimcheck:ignore-start/end` 区段、`claimcheck:ignore-line` 行不抽。
+4. `ClaimExtractor.extract(text, repoRootName)` 按 8 类句式抽声明，再加 TREE（目录树代码块 ├──/└── 缩进还原）与 CONFLICT（同 key 两处声称值区间不相交）两项专项检查（每条：`ruleId`、`claimKey`、`docLine`、`expected`）；引号内、`claimcheck:ignore-*` 区段、疑问句不抽。
 5. `RepoContext.files()` 一次遍历仓库文件清单（跳过 `node_modules / .git / target / dist / release / .hana` 等），全部探针共用。
 6. 对每条声明调 `Probes.run(ctx, project, draft)` → 三态结论 + 证据。
 7. `RunDao` 写 `check_run`，`ClaimDao` 写 `claim`，回填 `total / confirmed / refuted / unsure / duration_ms`。
@@ -81,8 +81,9 @@ flowchart TB
 | | `StatsServlet` | 全局统计条数据 |
 | | `FsServlet` | `/api/fs/dirs` 网页目录浏览（备选）、`/api/fs/pick` 调 `FolderPicker`、`/api/fs/inspect` 调 `RepoInspector` |
 | 逻辑层（analyze） | `Verifier` | 一次核验的编排：读文档 → 抽取 → 探针 → 写库 |
-| | `ClaimExtractor` | 8 类句式抽取 + 排除规则（URL、构建目录、外部工具脚本、引号、豁免标记、词边界） |
-| | `Probes` | 8 种确定性探针；每条产出 `ProbeResult{verdict, actual, evidence[]}` |
+| | `ClaimExtractor` | 8 类句式抽取 + TREE/CONFLICT 专项 + 排除规则（URL、构建目录、外部工具脚本、引号、豁免标记、疑问句、词边界）；数量类用 `NumSpec` 规范（约数/区间/≥≤/中文数字） |
+| | `Probes` | 确定性探针（8 类 + TREE 文件系统 / CONFLICT 存疑）；每条产出 `ProbeResult{verdict, actual, evidence[]}`；TECH 带主版本时比依赖实际主版本 |
+| | `NumSpec` | 数量声明规格的解析与区间命中（精确 / 约数 ±20% / 区间 / ≥ / ≤） |
 | | `RepoContext` | 仓库只读遍历，文件清单共享、单文件限额读取 |
 | | `RepoInspector` | 选完文件夹后的只读扫描：项目名、文档路径、`db.properties` 连接、技术栈提示 |
 | | `ClaimDraft` / `ProbeResult` | 值对象：待核验声明 / 探针结论与证据 |

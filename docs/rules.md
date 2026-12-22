@@ -11,7 +11,9 @@
 | `DATA_COUNT` | `15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号` | 先在仓库 `.sql` 里数 `INSERT INTO <表>` 的元组（种子脚本，应对照“灌完后 N 条”这类说法）；没有种子脚本时才用项目配置的 MySQL，`SHOW TABLES` 找候选表，`SELECT COUNT(*)` | 种子行数或在线行数相等即证实；不等即证伪；两种数据源都取不到 → 存疑。有种子时另附在线库 COUNT 作参考证据 |
 | `NPM_SCRIPT` | `npm run dev` | 读 `package.json` 的 `scripts` | 存在即证实并附实际命令；有 package.json 但没这个脚本即证伪；没有 package.json → 存疑 |
 | `ROLE` | `ADMIN`、`ZONE_ADMIN`、`VOLUNTEER` | 在源码（.java/.ts/.vue/.sql/...，跳过 md 与 docs）里找大小写敏感的独立词 | 任意一处出现即证实（附 `文件:行号`）；找不到即证伪 |
-| `TECH` | `Vue 3`、`Element Plus`、`MySQL`、`Gson`、`Tomcat 11`、`Jakarta Servlet` | 前端看 `package.json` 的 dependencies/devDependencies；后端看 `pom.xml`；Python 看 `requirements.txt`/`pyproject.toml`；Docker 看 Dockerfile | 找到即证实并附版本/文件行号；依赖清单存在但没这个依赖即证伪；没有清单 → 存疑 |
+| `TECH` | `Vue 3`、`Element Plus`、`MySQL`、`Gson`、`Tomcat 11`、`Jakarta Servlet` | 前端看 `package.json` 的 dependencies/devDependencies；后端看 `pom.xml`；Python 看 `requirements.txt`/`pyproject.toml`；Docker 看 Dockerfile | 找到即证实并附版本/文件行号；文档带主版本（如 Vue 3 / Servlet 6 / MySQL 8）时还要比依赖的实际主版本，不等即证伪；依赖清单存在但没这个依赖即证伪；没有清单 → 存疑 |
+| `TREE` | 目录树代码块里的 `├──` / `└──` 条目 | 按缩进（每 4 列一级）还原完整相对路径（首行目录名与仓库根同名则忽略，否则当树根前缀），比对文件系统 | 文件存在即证实（目录则看是否目录）；不存在即证伪 |
+| `CONFLICT` | 同一 `claim_key` 在文档里两处写的声称值不一致（如 41 条事件 / 3 条事件） | 不需要仓库：抽取时发现同 key 区间完全不相交就补一条 `CONFLICT:<原 key>` | 一律存疑（无法判断哪一处为准，交人工裁决） |
 
 ## 三态定义
 
@@ -19,7 +21,7 @@
 |---|---|---|
 | `CONFIRMED` | 证实 | 探针拿到了与声明一致的确定性事实 |
 | `REFUTED` | 证伪 | 探针拿到了与声明矛盾的确定性事实（数量不等、文件不存在、源码里没有这个角色） |
-| `UNSURE` | 存疑 | 缺少可判定的事实来源：没有 OpenAPI 规格、没配数据库、连接失败、字典外技术名词、文件被 `.gitignore` 忽略（本就不入库）等 |
+| `UNSURE` | 存疑 | 缺少可判定的事实来源：没有 OpenAPI 规格且没有可数的路由注解、没配数据库、连接失败、字典外技术名词、文件被 `.gitignore` 忽略（本就不入库）、文档内矛盾（`CONFLICT`）等 |
 
 **原则：没有证据不下结论。** 拿不到事实的时候写存疑，不写证伪，也不猜。
 
@@ -48,6 +50,14 @@
 | `CONFIRM` | 确认为真：人工复核后确认它成立（把存疑转真） |
 
 裁决只追加不修改，多次裁决按时间都留在卡片上。
+
+## 数量类写法与版本比对
+
+- 阿拉伯数字、中文数字（二~九十九，单独“一”不算以免“一只猫”类叙述）、约数（约/近/左右/余/多，容差 ±20%）、区间（`5~6`、`5到6`）、下界（超过/至少 `≥`）、上界（不到/最多 `≤`）都能抽取，规范成 `NumSpec` 文本（`607`、`约 20`、`5~6`、`≥ 20`、`≤ 20`）后按区间判定。
+- `JAR_COUNT` 同句出现体积（`607 个 jar / 23MB`）时记成 `607 / 23MB`，体积比较容差 ±10%（至少 1MB）。
+- `TECH` 声明带主版本时（`Vue 3`、`Servlet 6`、`MySQL 8`）与依赖实际版本的主版本比对；依赖写 `^3.5.13`、`8.3.0` 等都能取主版本。
+- `ROLE` 扫描时剔除注释（`//`、`/* */`、`--`、`<!-- -->`），保留字符串字面量。
+- 抽取排除：引号内、`claimcheck:ignore-start/end` 区段、`claimcheck:ignore-line` 行；疑问句（行尾 `？/?`）也当叙述跳过；每类上限（FILE / TREE 80、TECH 20、DATA_COUNT / ROLE 12、数量类 5）。
 
 ## 抽取时的排除
 

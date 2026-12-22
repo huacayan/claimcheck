@@ -27,7 +27,7 @@ AI 辅助编程普及以后，README.md、AGENTS.md、设计文档和代码常�
 
 可验收目标：
 
-- 对一份 2 万字级别的 Markdown 文档，一次核验在 3 秒内产出报告（实测 47 条声明约 0.9 秒）。
+- 对一份 2 万字级别的 Markdown 文档，一次核验在 3 秒内产出报告（实测 78 条声明约 1.5 秒）。
 - 每条结论带证据：文件类型证据给出仓库内相对路径 + 行号；探针类型证据给出实际值与说明。
 - 拿不到确定性证据时给「存疑」，不猜、不编。
 - 可设基线；改完文档 / 代码后重新核验，能看到新增、消失、结论变化的声明。
@@ -62,7 +62,9 @@ MVP 阶段按**单用户本机工具**做，不做登录与权限；操作者同
 | DATA_COUNT | 「15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号」 | 种子脚本 `INSERT INTO` 的元组数；在线库 `COUNT(*)` 只作参考证据 |
 | NPM_SCRIPT | `npm run dev` | `package.json` 的 `scripts` |
 | ROLE | `ADMIN`、`ZONE_ADMIN`、`VOLUNTEER` | 源码里的独立词（大小写敏感） |
-| TECH | `Vue 3`、`Element Plus`、`MySQL`、`Gson` | `package.json` / `pom.xml` / requirements / Dockerfile |
+| TECH | `Vue 3`、`Element Plus`、`MySQL`、`Gson` | `package.json` / `pom.xml` / requirements / Dockerfile（带主版本时比对主版本） |
+| TREE（专项） | 目录树代码块里的 `├──` / `└──` 条目 | 按缩进还原完整相对路径，比对文件系统 |
+| CONFLICT（专项） | 同一 `claim_key` 两处声称值不一致 | 抽取阶段对比同 key 两处声称值，不一致则记存疑 |
 
 ## 4. 核心业务流程图
 

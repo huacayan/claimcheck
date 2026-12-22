@@ -13,7 +13,7 @@
 │                                                                          │
 │  Verifier.verify(project)                                 ••• 一次核验 ••• │
 │    1. 读文档 → SHA-256、字符数                                            │
-│    2. ClaimExtractor.extract(text) → 8 类声明（ClaimDraft）                │
+│    2. ClaimExtractor.extract(text) → 8 类声明 + TREE/CONFLICT（ClaimDraft）       │
 │    3. RepoContext.files() 一次遍历（跳过 node_modules/target/dist…）       │
 │    4. Probes.run(ctx, project, draft) → 三态结论 + 证据                    │
 │    5. 落库 check_run + claim → 汇总 total/confirmed/refuted/unsure        │
@@ -34,7 +34,7 @@
 
 1. `POST /api/projects/{id}/run`
 2. `Verifier` 读 `docPath`（默认 `README.md`）→ 写 `check_run`（doc_sha256、doc_chars）
-3. `ClaimExtractor` 按 8 类句式从文档中抽声明（每条：ruleId / claimKey / docLine / expected）
+3. `ClaimExtractor` 按 8 类句式从文档中抽声明（每条：ruleId / claimKey / docLine / expected），另抽 TREE（目录树代码块）与 CONFLICT（同 key 两处声明不一致）专项
 4. 对每条声明调用对应探针：
    - 文件系统探针（FILE、JAR_COUNT、TABLE_COUNT、NPM_SCRIPT、ROLE、TECH）
    - 接口契约探针（ENDPOINT_COUNT：只认 OpenAPI/Swagger 机器可读规格）
