@@ -35,8 +35,8 @@ flowchart TB
     PG & RP --> AX
     AX -->|"HTTP  /claimcheck/api/*<br/>响应 {code, msg, data}"| SV
     SV --> LG --> DA --> TB
-    LG -. "只读遍历" .-> FS
-    LG -. "只读查询" .-> DB2
+    LG -.->|只读遍历| FS
+    LG -.->|只读查询| DB2
 ```
 
 ### 1.2 技术栈
