@@ -46,7 +46,7 @@
 
 ```
 claimcheck/
-├── backend/                       Maven war 工程（纯 Servlet，6 个 Servlet + 6 个分析类，共 26 个 Java 文件）
+├── backend/                       Maven war 工程（纯 Servlet，6 个 Servlet + 7 个分析类，共 27 个 Java 文件）
 │   ├── pom.xml                    依赖：jakarta.servlet-api 6.0.0 / mysql-connector-j 8.3.0 / gson 2.13.2 / jna 5.13.0
 │   └── src/main/java/com/claimcheck/
 │       ├── common/                Result / BizException / DbUtil / JsonUtil / WebUtil / FolderPicker
@@ -54,12 +54,12 @@ claimcheck/
 │       ├── model/                 Project / CheckRun / Claim / Adjudication
 │       ├── dao/                   ProjectDao / RunDao / ClaimDao
 │       ├── analyze/               ClaimExtractor（抽 8 类声明）/ Probes（8 种探针）
-│       │                          / RepoContext（仓库文件遍历）/ Verifier（一次核验）
-│       └── servlet/               Ping / Project / Run / Claim / Stats
+│       │                          / RepoContext（仓库文件遍历）/ RepoInspector（自动识别）/ Verifier（一次核验）
+│       └── servlet/               Ping / Project / Run / Claim / Stats / Fs
 ├── frontend/                      Vue 3 + Vite + Element Plus + ECharts
 │   └── src/  api/ router/ views/（Projects.vue、RunReport.vue）
 ├── sql/schema.sql                 4 张表：project / check_run / claim / adjudication
-├── docs/                          架构 · 规则口径 · 演示脚本
+├── docs/                          需求 · 设计 · 架构 · 规则口径 · 演示脚本
 ├── paper/paper.md                 简化版论文（7 章）
 ├── assets/architecture.svg        架构图（相对路径引用）
 ├── AGENTS.md                      给 AI 与协作者的项目约定、坑
@@ -168,7 +168,7 @@ npm run build          # → dist/
 
 ## 六、设计取舍
 
-1. **纯 Servlet 而不是 Spring**：一共 6 个 Servlet、3 个 DAO、6 个分析类，pom 里直接依赖只有 4 个（多出的 `jna` 只用来在进程内调 Windows 的文件夹选择框）。路由用 `@WebServlet` 注解，零魔法，任何一行都能在答辩时讲清。
+1. **纯 Servlet 而不是 Spring**：一共 6 个 Servlet、3 个 DAO、7 个分析类，pom 里直接依赖只有 4 个（多出的 `jna` 只用来在进程内调 Windows 的文件夹选择框）。路由用 `@WebServlet` 注解，零魔法，任何一行都能在答辩时讲清。
 2. **三态而非二态**：没有证据时写「存疑」（没配库、没有 OpenAPI 规格、探针异常），不把不确定说成证伪。这比「一律通过/不通过」诚实，也让白名单式的判断有处可放。
 3. **探针只做确定性事实**：只读文件清单与清单文件（`pom.xml` 与 `package.json`）；只认 OpenAPI 规格算接口数；只对数据库跑 `SHOW TABLES` 与 `SELECT COUNT(*)`；**不执行被核验项目的任何代码**。
 4. **`claim_key` 作为跨运行身份**：FILE 用文件名小写，数量类用规则名本身（值变 = 同一条声明的「结论变化」），DATA_COUNT 用 `DATA_COUNT:<noun>`。基线对比按 key 对齐来分「新增/消失/结论变化」。

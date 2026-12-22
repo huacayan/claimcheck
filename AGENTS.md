@@ -24,6 +24,18 @@ paper/paper.md  简化版论文（7 章）
 assets/         架构图（相对路径引用，不裂图）
 ```
 
+## 设计摘要（docs/design.md，写代码前先对这里）
+
+- **数据库 `claimcheck`（4 张表，见 `sql/schema.sql`）**
+  - `project`：`project_id`、`name`、`repo_path`、`doc_path`、`db_url / db_user / db_password`、`baseline_run_id`
+  - `check_run`：`run_id`、`project_id`、`doc_sha256`、`total / confirmed / refuted / unsure`、`duration_ms`
+  - `claim`：`claim_id`、`run_id`、`claim_key`、`rule_id`、`claim_text`、`doc_line`、`expected`、`actual`、`verdict`、`evidence_json`
+  - `adjudication`：`adj_id`、`claim_id`、`decision`、`note`
+  - 级联：`project → check_run → claim → adjudication`；`baseline_run_id` 是逻辑引用（不建外键）。
+- **API 路径前缀**：Servlet 标注 `/api/*`，实际 `/claimcheck/api/...`（上下文 `/claimcheck`）。路由：`/api/ping`、`/api/stats/overview`、`/api/projects...`、`/api/runs...`、`/api/claims/{id}/adjudicate`、`/api/fs/pick|inspect|dirs`。
+- **数据返回约定**：统一 `{code, msg, data}`；`code=0` 成功，非 0 报错（400 / 404 / 500）。列表直接是数组；报告详情 `{run, claims}`；对比 `{runId, baselineRunId, added[], removed[], changed[], status ∈ OK|NO_BASELINE|SELF}`；项目对象的 `dbPassword` 恒为 null，用 `hasDb` 表示配没配库。
+- 前端只通过 `api/index.ts` 调接口；`request.ts` 拦截器已把 `data` 解出来，页面不判 `code`。
+
 ## 常用命令
 
 ```bash
