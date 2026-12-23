@@ -37,9 +37,9 @@ class DemoRepoSampleTest {
                 default -> unsure++;
             }
         }
-        assertEquals(34, drafts.size(), "声明总数");
-        assertEquals(26, confirmed, "证实");
-        assertEquals(7, refuted, "证伪");
+        assertEquals(36, drafts.size(), "声明总数");
+        assertEquals(27, confirmed, "证实");
+        assertEquals(8, refuted, "证伪");
         assertEquals(1, unsure, "存疑");
     }
 }

@@ -174,4 +174,36 @@ class ClaimExtractorTest {
         assertTrue(keys.contains("ROLE:VOLUNTEER"));
         assertFalse(keys.contains("ROLE:API"));
     }
+
+    // --------------------------------------------------------------- GITIGNORE
+
+    @Test
+    void gitignoreClaimExtractsFileName() {
+        List<ClaimDraft> ds = ex("改 `db.properties` 里的密码（该文件已被 `.gitignore` 忽略）\n");
+        List<ClaimDraft> g = byRule(ds, "GITIGNORE");
+        assertEquals(1, g.size());
+        assertEquals("GITIGNORE:db.properties", g.get(0).claimKey);
+        assertEquals("db.properties", g.get(0).expected);
+    }
+
+    @Test
+    void gitignoreClaimSkipsDirectoryWithoutExtension() {
+        List<ClaimDraft> ds = ex("离线仓库 `backend/lib/` 已被 gitignore，不随仓库分发\n");
+        List<ClaimDraft> g = byRule(ds, "GITIGNORE");
+        assertEquals(1, g.size());
+        assertEquals("backend/lib", g.get(0).expected);
+    }
+
+    @Test
+    void gitignoreClaimIgnoredInsideCodeFence() {
+        String text = "```\n└── .gitignore 忽略 db.properties\n```\n";
+        assertTrue(byRule(ex(text), "GITIGNORE").isEmpty());
+    }
+
+    @Test
+    void secretPhraseBecomesSecretsClaim() {
+        List<ClaimDraft> ds = ex("**密钥不进仓库**：只提交 `.example` 模板\n");
+        List<ClaimDraft> g = byRule(ds, "GITIGNORE");
+        assertTrue(g.stream().anyMatch(x -> x.claimKey.equals("GITIGNORE:secrets")));
+    }
 }

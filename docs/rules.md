@@ -14,6 +14,7 @@
 | `TECH` | `Vue 3`、`Element Plus`、`MySQL`、`Gson`、`Tomcat 11`、`Jakarta Servlet` | 前端看 `package.json` 的 dependencies/devDependencies；后端看 `pom.xml`；Python 看 `requirements.txt`/`pyproject.toml`；Docker 看 Dockerfile | 找到即证实并附版本/文件行号；文档带主版本（如 Vue 3 / Servlet 6 / MySQL 8）时还要比依赖的实际主版本，不等即证伪；依赖清单存在但没这个依赖即证伪；没有清单 → 存疑 |
 | `TREE` | 目录树代码块里的 `├──` / `└──` 条目 | 按缩进栈（父节点 = 最近一个缩进更小的条目，不限 4 列）还原完整相对路径（首行目录名与仓库根同名则忽略，否则当树根前缀），比对文件系统 | 文件存在即证实（目录则看是否目录）；不存在即证伪 |
 | `CONFLICT` | 同一 `claim_key` 在文档里两处写的声称值不一致（如 41 条事件 / 3 条事件） | 不需要仓库：抽取时发现同 key 区间完全不相交就补一条 `CONFLICT:<原 key>` | 一律存疑（无法判断哪一处为准，交人工裁决） |
+| `GITIGNORE` | 「`db.properties` 已被 `.gitignore` 忽略」「密钥不入库」 | 抽「x 已被 .gitignore 忽略」里的 x（文件名、目录、点文件）；「密钥不入库」记成 `GITIGNORE:secrets` | 读 `.gitignore`（含 `!` 反选、顺序生效）看规则能否覆盖 x → 能则证实；无 `.gitignore` 或规则不覆盖 → 证伪；`secrets` 则扫工作区里 `.env` `id_rsa` `*.pem` `*.key` `.npmrc` 等文件，有未忽略的即证伪，否则证实（`.example`/`.sample`/`.template` 不算） |
 
 ## 三态定义
 
@@ -35,6 +36,9 @@
 | NPM_SCRIPT | `NPM_SCRIPT:<脚本名>` | `NPM_SCRIPT:dev` |
 | ROLE | `ROLE:<标识>` | `ROLE:ADMIN` |
 | TECH | `TECH:<字典键>` | `TECH:vue` |
+| TREE | `TREE:<相对路径小写>` | `TREE:backend/pom.xml` |
+| CONFLICT | `CONFLICT:<原 key>` | `CONFLICT:TABLE_COUNT` |
+| GITIGNORE | `GITIGNORE:<文件名小写>` 或 `GITIGNORE:secrets` | `GITIGNORE:db.properties` |
 
 同一规则的数量声明（如 `TABLE_COUNT`）在文档里改数字时，key 不变、expected 变，基线对比里呈现为「结论变化」。
 

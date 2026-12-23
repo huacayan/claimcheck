@@ -1,0 +1,2 @@
+# 日志文件忽略（这条规则能盖住 debug.log，盖不住 local.env）
+*.log

@@ -2,7 +2,7 @@
 
 ## 摘要
 
-AI 辅助编程让“代码和文档一起产出”成为常态，但文档中的功能宣称、数量统计、文件路径和脚本命令并不总是与代码仓库一致。本文设计并实现 ClaimCheck：一个面向本地代码仓库的文档声明核验系统。系统从 Markdown 文档中按 8 类规则抽取可验证声明（另有目录树 TREE 与文档内矛盾 CONFLICT 两项专项检查），为每类声明配置确定性探针（文件清单、依赖清单、SQL 建表语句与 INSERT 种子行数、源码标识、OpenAPI 规格或路由注解、被核验项目数据库的 COUNT 查询），给出“证实 / 证伪 / 存疑”三态结论与可定位证据，并支持人工裁决与基线对比。以真实项目 README（20 733 字符）为样本的一次核验得到 77 条声明，其中证实 72 条、证伪 3 条、存疑 2 条，发现文档声称的 607 个 jar 实际只有 68 个、目录树里列的 store 目录不存在等真实问题；另以仓库自带的 34 条声明回归夹具把三态分布钉住。系统前端采用 Vue 3 + Element Plus + ECharts，后端采用纯 Jakarta Servlet 6 + JDBC + Gson，数据库为 MySQL 8/9。
+AI 辅助编程让“代码和文档一起产出”成为常态，但文档中的功能宣称、数量统计、文件路径和脚本命令并不总是与代码仓库一致。本文设计并实现 ClaimCheck：一个面向本地代码仓库的文档声明核验系统。系统从 Markdown 文档中按 8 类规则抽取可验证声明（另有目录树 TREE、文档内矛盾 CONFLICT、忽略规则 GITIGNORE 三项专项检查），为每类声明配置确定性探针（文件清单、依赖清单、SQL 建表语句与 INSERT 种子行数、源码标识、OpenAPI 规格或路由注解、被核验项目数据库的 COUNT 查询），给出“证实 / 证伪 / 存疑”三态结论与可定位证据，并支持人工裁决与基线对比。以真实项目 README（20 733 字符）为样本的一次核验得到 77 条声明，其中证实 72 条、证伪 3 条、存疑 2 条，发现文档声称的 607 个 jar 实际只有 68 个、目录树里列的 store 目录不存在等真实问题；另以仓库自带的 36 条声明回归夹具把三态分布钉住。系统前端采用 Vue 3 + Element Plus + ECharts，后端采用纯 Jakarta Servlet 6 + JDBC + Gson，数据库为 MySQL 8/9。
 
 **关键词**：文档一致性；声明核验；确定性探针；证据定位；三态判定；Jakarta Servlet
 
@@ -41,7 +41,7 @@ AI 辅助编程让“代码和文档一起产出”成为常态，但文档中�
 
 本次完成的工作：
 
-1. 定义了 8 类可验证声明（FILE、JAR_COUNT、TABLE_COUNT、ENDPOINT_COUNT、DATA_COUNT、NPM_SCRIPT、ROLE、TECH）及其抽取规则和跨运行身份键（claim_key），并补充目录树（TREE）与文档内矛盾（CONFLICT）两项专项检查。
+1. 定义了 8 类可验证声明（FILE、JAR_COUNT、TABLE_COUNT、ENDPOINT_COUNT、DATA_COUNT、NPM_SCRIPT、ROLE、TECH）及其抽取规则和跨运行身份键（claim_key），并补充目录树（TREE）、文档内矛盾（CONFLICT）与忽略规则（GITIGNORE）三项专项检查。
 2. 为每类声明实现确定性探针：只读文件系统、只读依赖清单与建表语句、在种子脚本里数 `INSERT INTO` 的元组、只读被核验项目数据库的 `SHOW TABLES` 与 `SELECT COUNT(*)`，不执行被核验项目的任何代码。
 3. 提出“证实 / 证伪 / 存疑”三态判定口径：拿不到确定性证据时输出存疑，不猜测。
 4. 实现单页 Web 系统：项目登记、核验报告、证据展示、人工裁决（改文档 / 补代码 / 接受现状 / 确认为真）、基线对比（新增 / 消失 / 结论变化）。
@@ -66,7 +66,7 @@ MVP 阶段按**单用户本机工具**实现，不做登录与权限；操作者
 
 | 编号 | 模块名 | 功能描述 | 优先级 |
 |---|---|---|---|
-| F1 | 项目登记与声明核验 | 登记本地仓库路径与文档路径（可用「选择文件夹…」调系统文件夹选框，失败退回网页目录浏览，可选配数据库连接）；点「运行核验」后从文档抽取 8 类可验证声明与 TREE / CONFLICT 专项声明，逐条执行确定性探针，把结论与证据写入数据库 | P0 |
+| F1 | 项目登记与声明核验 | 登记本地仓库路径与文档路径（可用「选择文件夹…」调系统文件夹选框，失败退回网页目录浏览，可选配数据库连接）；点「运行核验」后从文档抽取 8 类可验证声明与 TREE / CONFLICT / GITIGNORE 专项声明，逐条执行确定性探针，把结论与证据写入数据库 | P0 |
 | F2 | 核验报告与人工裁决 | 报告页展示三态统计、环形图与声明卡片（原文、声称值、实查值、证据、行号），支持按结论筛选；每条声明可记一条裁决：改文档 / 补代码 / 接受现状 / 确认为真，可附备注，追加留痕 | P0 |
 | F3 | 基线对比与修复清单 | 把某次核验设为项目基线；修改文档或代码后重新核验，自动与基线对齐，列出新增、消失、结论变化的声明 | P0 |
 
@@ -133,7 +133,7 @@ flowchart TB
     LG -.->|只读查询| DB2
 ```
 
-一次核验的主流程：前端 `POST /api/projects/{id}/run` → `ProjectServlet` 调 `Verifier.verify(project)` → 读文档并记 `doc_sha256` / `doc_chars` → `ClaimExtractor.extract(text, repoRootName)` 抽声明（含 TREE / CONFLICT）→ `RepoContext.files()` 一次遍历仓库文件清单 → 对每条声明调 `Probes.run(ctx, project, draft)` → 写 `check_run` / `claim` → 汇总 total / confirmed / refuted / unsure。
+一次核验的主流程：前端 `POST /api/projects/{id}/run` → `ProjectServlet` 调 `Verifier.verify(project)` → 读文档并记 `doc_sha256` / `doc_chars` → `ClaimExtractor.extract(text, repoRootName)` 抽声明（含 TREE / CONFLICT / GITIGNORE）→ `RepoContext.files()` 一次遍历仓库文件清单 → 对每条声明调 `Probes.run(ctx, project, draft)` → 写 `check_run` / `claim` → 汇总 total / confirmed / refuted / unsure。
 
 版本与环境：前端 Vue 3 + TypeScript + Element Plus + ECharts + Vite；后端 Jakarta Servlet 6（纯 Servlet，无 Spring）+ Gson + JDBC + Maven；数据库 MySQL 8.0+/9.x，4 张表、外键级联；运行环境 JDK 17+、Tomcat 10–11（实测 JDK 21、Tomcat 11.0.22、MySQL 9.4）。
 
@@ -154,7 +154,7 @@ flowchart TB
 |---|---|---|
 | 路由层 | `PingServlet` / `ProjectServlet` / `RunServlet` / `ClaimServlet` / `StatsServlet` / `FsServlet` | `@WebServlet` 注解路由；解析 pathInfo 与参数，调逻辑层或 DAO；`handle()` 统一把 `BizException` 转成 `{code,msg}` |
 | 逻辑层 | `Verifier` | 一次核验的编排：读文档 → 抽取 → 探针 → 写库 |
-| | `ClaimExtractor` / `NumSpec` | 8 类句式 + TREE/CONFLICT 专项抽取与排除规则；数量规格的解析与区间命中 |
+| | `ClaimExtractor` / `NumSpec` | 8 类句式 + TREE/CONFLICT/GITIGNORE 专项抽取与排除规则；数量规格的解析与区间命中 |
 | | `Probes` | 确定性探针；每条产出 `ProbeResult{verdict, actual, evidence[]}` |
 | | `RepoContext` / `RepoInspector` | 仓库只读遍历（文件清单共享）；选完文件夹后的自动识别 |
 | | `FolderPicker` | JVM 进程内 JNA + COM 调 Windows `IFileOpenDialog`（不启动子进程） |
@@ -206,7 +206,7 @@ flowchart TB
 | `claim_id` | BIGINT PK AUTO_INCREMENT | 是 | 主键 |
 | `run_id` | BIGINT FK → check_run | 是 | 所属核验，级联删 |
 | `claim_key` | VARCHAR(255) | 是 | 跨运行比对的键 |
-| `rule_id` | VARCHAR(32) | 是 | `FILE` / `JAR_COUNT` / `TABLE_COUNT` / `ENDPOINT_COUNT` / `DATA_COUNT` / `NPM_SCRIPT` / `ROLE` / `TECH` / `TREE` / `CONFLICT` |
+| `rule_id` | VARCHAR(32) | 是 | `FILE` / `JAR_COUNT` / `TABLE_COUNT` / `ENDPOINT_COUNT` / `DATA_COUNT` / `NPM_SCRIPT` / `ROLE` / `TECH` / `TREE` / `CONFLICT` / `GITIGNORE` |
 | `claim_text` | VARCHAR(600) | 是 | 声明所在原文行（截到 400 字符） |
 | `doc_line` | INT | 否 | 文档原始行号（从 1 开始） |
 | `expected` | VARCHAR(255) | 否 | 文档声称的值 |
@@ -235,7 +235,7 @@ erDiagram
     project |o..o| check_run : "baseline_run_id 逻辑指向基线"
 ```
 
-`claim_key` 约定：FILE → `FILE:<小写文件名>`；数量类 → 规则名本身（如 `TABLE_COUNT`）；DATA_COUNT → `DATA_COUNT:<noun>`；NPM_SCRIPT → `NPM_SCRIPT:<脚本名>`；ROLE → `ROLE:<标识>`；TECH → `TECH:<字典键>`；TREE → `TREE:<相对路径小写>`；CONFLICT → `CONFLICT:<原 key>`。基线对比按 `claim_key` 对齐，分「新增 / 消失 / 结论变化」。
+`claim_key` 约定：FILE → `FILE:<小写文件名>`；数量类 → 规则名本身（如 `TABLE_COUNT`）；DATA_COUNT → `DATA_COUNT:<noun>`；NPM_SCRIPT → `NPM_SCRIPT:<脚本名>`；ROLE → `ROLE:<标识>`；TECH → `TECH:<字典键>`；TREE → `TREE:<相对路径小写>`；CONFLICT → `CONFLICT:<原 key>`；GITIGNORE → `GITIGNORE:<文件名小写>` 或 `GITIGNORE:secrets`。基线对比按 `claim_key` 对齐，分「新增 / 消失 / 结论变化」。
 
 ### 4.4 核心 API
 
@@ -271,7 +271,7 @@ erDiagram
 
 后端为 Maven war 工程（Java 17、`finalName=claimcheck`），`pom.xml` 依赖仅 `jakarta.servlet-api 6.0.0 (provided)`、`mysql-connector-j 8.3.0`、`gson 2.13.2`、`jna 5.13.0`（后者用于在进程内调用 Windows 文件夹选择框）。Servlet 用 `@WebServlet` 注解注册（无 web.xml），CORS 与编码由 `@WebFilter("/*") CorsFilter` 处理；统一响应 `Result{code,msg,data}`，异常经 `BizException` 映射为业务码。
 
-核心类：`ClaimExtractor`（按行抽取 8 类声明 + TREE/CONFLICT，含引号、豁免标记、疑问句、词边界等排除）、`NumSpec`（数量规格）、`Probes`（确定性探针）、`Verifier`（读文档、算 SHA-256、抽取、循环探针、写库、回填汇总）、`ClaimDao`（批量写入、按 run 查声明并附裁决）。
+核心类：`ClaimExtractor`（按行抽取 8 类声明 + TREE/CONFLICT/GITIGNORE，含引号、豁免标记、疑问句、词边界等排除）、`NumSpec`（数量规格）、`Probes`（确定性探针）、`Verifier`（读文档、算 SHA-256、抽取、循环探针、写库、回填汇总）、`ClaimDao`（批量写入、按 run 查声明并附裁决）。
 
 ### 5.2 前端
 
@@ -358,7 +358,7 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ### 6.2.1 自带回归夹具：samples/demo-repo
 
-仓库内自带一份故意写错的最小仓库（不参与本工具自检扫描）：3 张表却写「4 张表」、缺少 `docs/api.md` 与 `reset-db.bat`、只有 `@WebServlet` 所以「4 个接口」存疑。核验得到 **34 条声明，证实 26 / 证伪 7 / 存疑 1**；JUnit 用例 `DemoRepoSampleTest` 把这一分布钉死，作为回归门禁。
+仓库内自带一份故意写错的最小仓库（不参与本工具自检扫描）：3 张表却写「4 张表」、缺少 `docs/api.md` 与 `reset-db.bat`、只有 `@WebServlet` 所以「4 个接口」存疑、声称 `local.env` 已被 `.gitignore` 忽略而规则里只有 `*.log`。核验得到 **36 条声明，证实 27 / 证伪 8 / 存疑 1**；JUnit 用例 `DemoRepoSampleTest` 把这一分布钉死，作为回归门禁。
 
 ### 6.3 基线对比测试
 
@@ -373,7 +373,7 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ### 6.5 自动化测试
 
-`backend/src/test` 共 37 个 JUnit 5 用例（`NumSpecTest` 7、`ClaimExtractorTest` 16、`ProbesTest` 13、`DemoRepoSampleTest` 1），不连数据库、不启 Tomcat，`mvn test` 即可；`.github/workflows/ci.yml` 在 push / PR 时跑 `mvn test` → `mvn package` 与前端 `npm ci` → `npm run build`。
+`backend/src/test` 共 45 个 JUnit 5 用例（`NumSpecTest` 7、`ClaimExtractorTest` 20、`ProbesTest` 17、`DemoRepoSampleTest` 1），不连数据库、不启 Tomcat，`mvn test` 即可；`.github/workflows/ci.yml` 在 push / PR 时跑 `mvn test` → `mvn package` 与前端 `npm ci` → `npm run build`。
 
 ### 6.6 性能
 
@@ -389,7 +389,8 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ### 7.2 局限
 
-- 只覆盖 8 类可机检的声明（另加目录树与文档内矛盾两项专项检查）；描述性、功能性的文字（如“支持三角色权限”中的“权限”语义）不在覆盖范围。
+- 只覆盖 8 类可机检的声明（另加目录树、文档内矛盾、忽略规则三项专项检查）；描述性、功能性的文字（如“支持三角色权限”中的“权限”语义）不在覆盖范围。
+- `GITIGNORE` 只比对 `.gitignore` 规则能否覆盖该名字（含 `!` 反选、顺序生效），不读文件内容、不做密钥内容扫描；「密钥不入库」只按文件名（`.env` / `id_rsa` / `*.pem` / `.npmrc` 等）判断。
 - 文件类声明只验证存在性与路径，不验证文件内容是否与描述相符。
 - 种子数据行数（DATA_COUNT）对照的是 `sql/data.sql` 的 INSERT 元组；若文档描述的是运行一段时间后的库规模，该口径会把正常增长判成不符。在线库行数在证据里只作参考。
 - 接口数量优先依赖 OpenAPI 规格，没有规格时退化到源码路由注解；两者都没有的项目只能给存疑。
@@ -404,4 +405,4 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ---
 
-*本文所述系统与数据均来自本机实际运行结果：真实样本 77 条声明（证实 72 / 证伪 3 / 存疑 2，955 ms）；自带夹具 34 条（26 / 7 / 1）；自检 63 条（62 / 0 / 1）；样例仓库基线对比 新增 1 / 变化 1。*
+*本文所述系统与数据均来自本机实际运行结果：真实样本 77 条声明（证实 72 / 证伪 3 / 存疑 2）；自带夹具 36 条（27 / 8 / 1）；样例仓库基线对比 新增 1 / 变化 1。*

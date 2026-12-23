@@ -255,7 +255,8 @@ const RULE_LABEL: Record<string, string> = {
   ROLE: '角色标识',
   TECH: '技术依赖',
   TREE: '目录树项',
-  CONFLICT: '文档内矛盾'
+  CONFLICT: '文档内矛盾',
+  GITIGNORE: '忽略规则'
 }
 const VERDICT_LABEL: Record<string, string> = { CONFIRMED: '证实', REFUTED: '证伪', UNSURE: '存疑' }
 const DECISION_LABEL: Record<string, string> = { FIX_DOC: '改文档', FIX_CODE: '补代码', ACCEPT: '接受现状', CONFIRM: '确认为真' }

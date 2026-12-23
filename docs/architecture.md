@@ -13,7 +13,7 @@
 │                                                                          │
 │  Verifier.verify(project)                                 ••• 一次核验 ••• │
 │    1. 读文档 → SHA-256、字符数                                            │
-│    2. ClaimExtractor.extract(text) → 8 类声明 + TREE/CONFLICT（ClaimDraft）       │
+│    2. ClaimExtractor.extract(text) → 8 类声明 + TREE/CONFLICT/GITIGNORE（ClaimDraft）  │
 │    3. RepoContext.files() 一次遍历（跳过 node_modules/target/dist/samples…）│
 │    4. Probes.run(ctx, project, draft) → 三态结论 + 证据                    │
 │    5. 落库 check_run + claim → 汇总 total/confirmed/refuted/unsure        │
@@ -34,7 +34,7 @@
 
 1. `POST /api/projects/{id}/run`
 2. `Verifier` 读 `docPath`（默认 `README.md`）→ 写 `check_run`（doc_sha256、doc_chars）
-3. `ClaimExtractor` 按 8 类句式从文档中抽声明（每条：ruleId / claimKey / docLine / expected），另抽 TREE（目录树代码块）与 CONFLICT（同 key 两处声明不一致）专项
+3. `ClaimExtractor` 按 8 类句式从文档中抽声明（每条：ruleId / claimKey / docLine / expected），另抽 TREE（目录树代码块）、CONFLICT（同 key 两处声明不一致）、GITIGNORE（x 已被 .gitignore 忽略 / 密钥不入库）三项专项
 4. 对每条声明调用对应探针：
    - 文件系统探针（FILE、JAR_COUNT、TABLE_COUNT、NPM_SCRIPT、ROLE、TECH）
    - 接口契约探针（ENDPOINT_COUNT：优先 OpenAPI/Swagger 规格；没有则只数路由级注解，@WebServlet/web.xml 不算）
@@ -72,7 +72,7 @@
 
 ## 验证与回归
 
-- 单元测试：`backend/src/test` 37 个 JUnit 5 用例（`NumSpecTest` / `ClaimExtractorTest` / `ProbesTest` / `DemoRepoSampleTest`），`mvn test` 即可，不连库不启 Tomcat。
-- 回归夹具：`samples/demo-repo`（故意写错的小仓库）→ 34 条声明，证实 26 / 证伪 7 / 存疑 1，由 `DemoRepoSampleTest` 钉住。
+- 单元测试：`backend/src/test` 45 个 JUnit 5 用例（`NumSpecTest` / `ClaimExtractorTest` / `ProbesTest` / `DemoRepoSampleTest`），`mvn test` 即可，不连库不启 Tomcat。
+- 回归夹具：`samples/demo-repo`（故意写错的小仓库）→ 36 条声明，证实 27 / 证伪 8 / 存疑 1，由 `DemoRepoSampleTest` 钉住。
 - CI：`.github/workflows/ci.yml`（`mvn test` → `mvn package`；`npm ci` → `npm run build`，上传 war 与 dist 产物）。
 - 部署自检：`preflight.bat` 逐项检查 JDK/Tomcat/war/dist/db.properties/MySQL 端口/探活；`release/` 放了成品 war 与 dist，`start.bat` 会自动选用。

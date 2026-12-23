@@ -85,6 +85,22 @@ public final class ClaimExtractor {
     private static final Set<String> EXTERNAL_FILES = Set.of(
             "startup.bat", "shutdown.bat", "catalina.bat", "catalina.sh", "setenv.bat", "setenv.sh");
 
+    /** 「x 已被 .gitignore 忽略」这类声明 */
+    private static final Pattern GITIGNORE_WORD = Pattern.compile("(?i)gitignore");
+
+    /** 「密钥不入库」「不把真实密钥写进仓库」这类无具体文件名的声明 */
+    private static final Pattern SECRET_PHRASE = Pattern.compile(
+            "(?:密钥|密码|凭据|口令|令牌|token|secret|api[\\s_-]?key)[^。；;\\n]{0,24}?(?:不|别|严禁|不得|勿|禁止)[^。；;\\n]{0,10}?(?:入库|进仓库|写进|写入|提交|上传|入仓)",
+            Pattern.CASE_INSENSITIVE);
+
+    /** 反引号里的路径/文件名（用于 gitignore 声明，因为目录名没有扩展名） */
+    private static final Pattern BACKTICK = Pattern.compile("`([^`\\n]{1,120})`");
+
+    /** 文件扩展名不在 FILE_P 里、但也会出现在「被忽略」场景的（日志/环境/密钥/缓存等） */
+    private static final Set<String> IGNORE_EXTS = Set.of(
+            "log", "env", "local", "ini", "conf", "cfg", "toml", "lock", "sqlite", "db", "bak", "swp", "tmp",
+            "pem", "key", "jks", "keystore", "p12", "pfx", "ppk", "kdbx");
+
     private static final int MAX_CLAIMS = 200;
     private static final int MAX_LINE_CHARS = 400;
 
@@ -104,6 +120,7 @@ public final class ClaimExtractor {
             case "NPM_SCRIPT" -> 10;
             case "JAR_COUNT", "TABLE_COUNT", "ENDPOINT_COUNT" -> 5;
             case "CONFLICT" -> 20;
+            case "GITIGNORE" -> 10;
             default -> 20;
         };
     }
@@ -187,6 +204,21 @@ public final class ClaimExtractor {
                 if (EXTERNAL_FILES.contains(norm.toLowerCase())) continue;
                 if (isBuildOutputPath(norm)) continue;
                 record(out, first, conflicted, cap, "FILE", "FILE:" + norm.toLowerCase(), text400, lineNo, norm);
+            }
+
+            // ---- GITIGNORE：「x 已被 .gitignore 忽略」 / 「密钥不入库」 ----
+            if (!inFence && isGitignoreClaimLine(scan)) {
+                for (String tok : ignorePathTokens(scan)) {
+                    String norm = tok.replace('\\', '/');
+                    while (norm.startsWith("./")) norm = norm.substring(2);
+                    while (norm.endsWith("/")) norm = norm.substring(0, norm.length() - 1);
+                    if (norm.isEmpty() || norm.contains("..") || norm.startsWith("/")) continue;
+                    if (norm.equalsIgnoreCase(".gitignore") || norm.equalsIgnoreCase("gitignore")) continue;
+                    record(out, first, conflicted, cap, "GITIGNORE", "GITIGNORE:" + norm.toLowerCase(), text400, lineNo, norm);
+                }
+            }
+            if (!inFence && SECRET_PHRASE.matcher(scan).find()) {
+                record(out, first, conflicted, cap, "GITIGNORE", "GITIGNORE:secrets", text400, lineNo, "secrets");
             }
 
             // ---- JAR_COUNT（可带体积：「607 个 jar / 23MB」）----
@@ -410,6 +442,62 @@ public final class ClaimExtractor {
         if (k < 0) return false;
         char c = scan.charAt(k);
         return c == '有' || c == '每';
+    }
+
+    /** 一行是不是「x 已被 .gitignore 忽略」这类声明：gitignore 前后 20 字内要有「已被/已加入/列入」或「忽略」 */
+    private static boolean isGitignoreClaimLine(String scan) {
+        Matcher m = GITIGNORE_WORD.matcher(scan);
+        while (m.find()) {
+            int s = m.start(), e = m.end();
+            String before = scan.substring(Math.max(0, s - 20), s);
+            String after = scan.substring(e, Math.min(scan.length(), e + 20));
+            if (after.contains("忽略")) return true;
+            if (before.contains("已被") || before.contains("已加入") || before.contains("列入")
+                    || before.contains("已进") || before.contains("已放")) return true;
+        }
+        return false;
+    }
+
+    /** 收集一行里可能是「被忽略的文件 / 目录」的 token：反引号里的路径（目录没有扩展名）+ 文件名正则命中的 */
+    private static List<String> ignorePathTokens(String scan) {
+        List<String> out = new ArrayList<>();
+        Matcher b = BACKTICK.matcher(scan);
+        while (b.find()) {
+            String t = b.group(1).trim();
+            if (!out.contains(t) && looksLikeIgnoredPath(t)) out.add(t);
+        }
+        Matcher f = FILE_P.matcher(scan);
+        while (f.find()) {
+            String t = f.group(1);
+            if (!out.contains(t) && looksLikeIgnoredPath(t)) out.add(t);
+        }
+        return out;
+    }
+
+    /** 像不像一个「会被 .gitignore 忽略」的文件/目录：目录路径、常见扩展名、dotfile 白名单；排除命令与参数 */
+    private static boolean looksLikeIgnoredPath(String t) {
+        if (t == null) return false;
+        t = t.trim();
+        if (t.isEmpty() || t.length() > 120) return false;
+        if (t.startsWith("-") || t.startsWith("~") || t.startsWith("http") || t.contains("://")) return false;
+        if (t.contains("=") || t.contains(" ") || t.contains("<") || t.contains(">") || t.contains("$")
+                || t.contains("*") || t.contains("|")) return false;
+        if (FILE_P.matcher(t).matches()) return true;
+        if (t.endsWith("/")) return t.length() > 1;                    // 目录路径
+        if (isDotFileNoise(t)) return false;
+        if (t.startsWith(".") && !t.contains("/")) return true;         // .env / .npmrc 这类点文件
+        String last = t.contains("/") ? t.substring(t.lastIndexOf('/') + 1) : t;
+        int dot = last.lastIndexOf('.');
+        if (dot <= 0 || dot == last.length() - 1) return false;
+        return IGNORE_EXTS.contains(last.substring(dot + 1).toLowerCase());
+    }
+
+    /** .gitignore 这种点名的是真文件，而 `.example` `.json` 这类只是泛指 */
+    private static boolean isDotFileNoise(String t) {
+        if (!t.startsWith(".") || t.contains("/")) return false;
+        String lo = t.toLowerCase();
+        return !(lo.equals(".env") || lo.startsWith(".env.") || lo.equals(".npmrc")
+                || lo.equals(".pypirc") || lo.equals(".netrc") || lo.equals(".dockerignore"));
     }
 
     /** 把「」『』“”引号内的内容替换为空格（长度不变），引用的说法不算声明 */

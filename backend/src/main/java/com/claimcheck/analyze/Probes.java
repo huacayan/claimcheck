@@ -50,6 +50,8 @@ public final class Probes {
                     return treePath(ctx, d);
                 case "CONFLICT":
                     return conflictProbe(d);
+                case "GITIGNORE":
+                    return gitIgnoreProbe(ctx, d);
                 default:
                     return ProbeResult.unsure("未实现的规则类型：" + d.ruleId);
             }
@@ -903,6 +905,107 @@ public final class Probes {
         if (v == null) return null;
         Matcher m = Pattern.compile("(\\d+)").matcher(v);
         return m.find() ? m.group(1) : null;
+    }
+
+    // ------------------------------------------------------------ GITIGNORE
+
+    /** 密钥类文件名（看名字不看内容）：.env* / id_rsa / *.pem / *.key / .npmrc 等 */
+    private static final Pattern SECRET_FILE = Pattern.compile(
+            "(?i)(\\.env(\\.[a-z0-9_-]+)?|\\.npmrc|\\.pypirc|\\.netrc|id_rsa|id_ed25519|id_dsa|.+\\.(pem|key|p12|pfx|jks|keystore|ppk|kdbx))");
+
+    /**
+     * 「x 已被 .gitignore 忽略」 → 读 .gitignore 看规则是否真的能覆盖 x；
+     * 「密钥不入库」 → 扫工作区里的密钥类文件名，看是否都被 .gitignore 盖住。
+     */
+    private static ProbeResult gitIgnoreProbe(RepoContext ctx, ClaimDraft d) {
+        if ("secrets".equalsIgnoreCase(d.expected)) {
+            return secretsProbe(ctx);
+        }
+        String name = d.expected.replace('\\', '/');
+        String text = ctx.read(".gitignore", 200_000);
+        if (text == null) {
+            return ProbeResult.refuted("无 .gitignore").ev("probe", null, null, null,
+                    "仓库里没有 .gitignore 文件，" + name + " 不可能被它忽略");
+        }
+        if (!ignoredByName(ctx, name)) {
+            return ProbeResult.refuted("未被忽略").ev("probe", null, null, null,
+                    ".gitignore 里没有能覆盖 " + name + " 的规则（声明说它已被忽略）");
+        }
+        ProbeResult r = ProbeResult.confirmed("已被 .gitignore 忽略");
+        r.ev("probe", null, null, null, ".gitignore 里的规则能覆盖 " + name);
+        String hit = findFile(ctx, name);
+        if (hit != null) {
+            r.ev("file", hit, null, null, "该文件存在于工作区，但已被 .gitignore 忽略，不会被提交");
+        }
+        return r;
+    }
+
+    private static String findFile(RepoContext ctx, String name) {
+        String needle = "/" + name.toLowerCase();
+        for (String f : ctx.files()) {
+            String lf = f.toLowerCase();
+            if (lf.equals(name.toLowerCase()) || lf.endsWith(needle)) return f;
+        }
+        return null;
+    }
+
+    private static ProbeResult secretsProbe(RepoContext ctx) {
+        String text = ctx.read(".gitignore", 200_000);
+        List<String> found = new ArrayList<>();
+        List<String> leaked = new ArrayList<>();
+        for (String f : ctx.files()) {
+            String lf = f.toLowerCase();
+            if (lf.endsWith(".example") || lf.endsWith(".sample") || lf.endsWith(".template")) continue;
+            String base = lf.contains("/") ? lf.substring(lf.lastIndexOf('/') + 1) : lf;
+            if (!SECRET_FILE.matcher(base).matches()) continue;
+            found.add(f);
+            if (!ignoredByName(ctx, f)) leaked.add(f);
+        }
+        if (leaked.isEmpty()) {
+            ProbeResult r = ProbeResult.confirmed(found.isEmpty() ? "工作区未发现密钥类文件" : "发现的密钥类文件均被忽略");
+            r.ev("probe", null, null, null, text == null
+                    ? "仓库没有 .gitignore，但工作区里也没有 .env / id_rsa / *.pem 这类密钥文件"
+                    : "在仓库工作区扫了一遍密钥类文件名，没有发现未受 .gitignore 保护的");
+            for (String f : found) r.ev("file", f, null, null, "密钥类文件（已被 .gitignore 忽略，不会入库）");
+            return r;
+        }
+        ProbeResult r = ProbeResult.refuted("发现未忽略的密钥类文件");
+        r.ev("probe", null, null, null, "声明说密钥不入库，但下面这些密钥类文件存在且 .gitignore 没有覆盖它");
+        for (String f : leaked) r.ev("file", f, null, null, "密钥类文件且未被 .gitignore 忽略");
+        return r;
+    }
+
+    /** 按名字（含裸文件名 / 目录名）判断是否被 .gitignore 忽略：顺序生效，! 反选 */
+    private static boolean ignoredByName(RepoContext ctx, String relPath) {
+        String text = ctx.read(".gitignore", 200_000);
+        if (text == null) return false;
+        String path = relPath.toLowerCase().replace('\\', '/');
+        while (path.startsWith("./")) path = path.substring(2);
+        while (path.endsWith("/")) path = path.substring(0, path.length() - 1);
+        boolean hasSlash = path.contains("/");
+        boolean ignored = false;
+        for (String ln : text.split("\\r?\\n")) {
+            String p = ln.trim();
+            if (p.isEmpty() || p.startsWith("#")) continue;
+            boolean neg = p.startsWith("!");
+            if (neg) p = p.substring(1).trim();
+            if (p.isEmpty()) continue;
+            if (p.endsWith("/")) p = p.substring(0, p.length() - 1);
+            if (p.startsWith("/")) p = p.substring(1);
+            p = p.toLowerCase();
+            if (p.isEmpty()) continue;
+            Pattern rx = glob(p);
+            String ruleBase = p.contains("/") ? p.substring(p.lastIndexOf('/') + 1) : p;
+            boolean hit;
+            if (hasSlash) {
+                hit = rx.matcher(path).matches() || path.startsWith(p + "/") || path.contains("/" + p + "/")
+                        || (p.contains("/") && path.endsWith("/" + p));
+            } else {
+                hit = rx.matcher(path).matches() || (p.contains("/") && ruleBase.equals(path));
+            }
+            if (hit) ignored = !neg;
+        }
+        return ignored;
     }
 
     // ------------------------------------------------------------------ TREE

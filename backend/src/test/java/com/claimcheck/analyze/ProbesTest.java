@@ -152,6 +152,47 @@ class ProbesTest {
         assertEquals(ProbeResult.CONFIRMED, run(root, "FILE", "FILE:local.env.bat", "local.env.bat").verdict);
     }
 
+    // ------------------------------------------------------------- GITIGNORE
+
+    @Test
+    void gitIgnoreClaimConfirmedWhenRuleCovers(@TempDir Path root) throws Exception {
+        write(root, ".gitignore", "# local\nbackend/src/main/resources/db.properties\n*.log\n");
+        write(root, "backend/src/main/resources/db.properties", "x=1\n");
+        ProbeResult r = run(root, "GITIGNORE", "GITIGNORE:db.properties", "db.properties");
+        assertEquals(ProbeResult.CONFIRMED, r.verdict);
+        // 工作区里的那个文件会被当证据附上
+        assertTrue(r.evidence.stream().anyMatch(e -> "file".equals(e.get("kind"))));
+    }
+
+    @Test
+    void gitIgnoreClaimRefutedWhenNoRuleOrNoGitignore(@TempDir Path root) throws Exception {
+        ProbeResult noFile = run(root, "GITIGNORE", "GITIGNORE:.env", ".env");
+        assertEquals(ProbeResult.REFUTED, noFile.verdict);
+
+        write(root, ".gitignore", "*.log\n!keep.env\n");
+        assertEquals(ProbeResult.CONFIRMED, run(root, "GITIGNORE", "GITIGNORE:debug.log", "debug.log").verdict);
+        assertEquals(ProbeResult.REFUTED, run(root, "GITIGNORE", "GITIGNORE:local.env", "local.env").verdict);
+    }
+
+    @Test
+    void secretsClaimChecksSecretLookingFiles(@TempDir Path root) throws Exception {
+        write(root, ".gitignore", "*.log\n");
+        write(root, ".env", "KEY=1\n");
+        ProbeResult leaked = run(root, "GITIGNORE", "GITIGNORE:secrets", "secrets");
+        assertEquals(ProbeResult.REFUTED, leaked.verdict);
+        assertTrue(leaked.evidence.stream().anyMatch(e -> ".env".equals(e.get("path"))));
+
+        write(root, ".gitignore", ".env\n*.log\n");
+        assertEquals(ProbeResult.CONFIRMED, run(root, "GITIGNORE", "GITIGNORE:secrets", "secrets").verdict);
+    }
+
+    @Test
+    void secretsClaimIgnoresExampleTemplates(@TempDir Path root) throws Exception {
+        write(root, ".gitignore", "*.log\n");
+        write(root, ".env.example", "KEY=\n");
+        assertEquals(ProbeResult.CONFIRMED, run(root, "GITIGNORE", "GITIGNORE:secrets", "secrets").verdict);
+    }
+
     // ------------------------------------------------------------- CONFLICT
 
     @Test

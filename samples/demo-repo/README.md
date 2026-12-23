@@ -34,6 +34,8 @@ demo-repo/
 - 表：4 张表。
 - 前端脚本：`npm run dev`、`npm run build`。
 - 角色：`ADMIN`、`VOLUNTEER`。
+- 本地配置 `local.env` 已被 `.gitignore` 忽略。
+- 日志 `debug.log` 已被 `.gitignore` 忽略。
 
 双击 `reset-db.bat` 就能建库。
 
@@ -44,3 +46,4 @@ demo-repo/
 | `docs/api.md`、`reset-db.bat` | 仓库里没有这两个文件 |
 | 4 张表 | `sql/schema.sql` 里只有 3 条 `CREATE TABLE` |
 | 4 个接口 | 只有 `@WebServlet`，属 servlet 级注册，数不出接口数 → 存疑 |
+| 本地配置 `local.env` 已被 `.gitignore` 忽略 | `.gitignore` 里只有 `*.log`，没有这条规则 |

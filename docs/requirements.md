@@ -65,6 +65,7 @@ MVP 阶段按**单用户本机工具**做，不做登录与权限；操作者同
 | TECH | `Vue 3`、`Element Plus`、`MySQL`、`Gson` | `package.json` / `pom.xml` / requirements / Dockerfile（带主版本时比对主版本） |
 | TREE（专项） | 目录树代码块里的 `├──` / `└──` 条目 | 按缩进还原完整相对路径，比对文件系统 |
 | CONFLICT（专项） | 同一 `claim_key` 两处声称值不一致 | 抽取阶段对比同 key 两处声称值，不一致则记存疑 |
+| GITIGNORE（专项） | 「`db.properties` 已被 `.gitignore` 忽略」「密钥不入库」 | 读 `.gitignore` 规则看能否覆盖；`secrets` 则扫工作区里 `.env` / `id_rsa` / `*.pem` 这类文件名是否都被忽略 |
 
 ## 4. 核心业务流程图
 
