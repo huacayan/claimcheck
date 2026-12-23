@@ -280,7 +280,8 @@ const adjudicatedCount = computed(() => pendingClaims.value.filter(hasAdj).lengt
 // 覆盖度：每千字有多少条可核验声明（写得太简单时，「0 证伪」并不说明文档没问题）
 const density = computed<number | null>(() => {
   const chars = Number(run.value?.docChars || 0)
-  if (!chars) return null
+  // 文档太短（<500 字）时密度没意义，不显示覆盖度条
+  if (chars < 500) return null
   return Math.round((claims.value.length / (chars / 1000)) * 10) / 10
 })
 const coverageLevel = computed(() => {

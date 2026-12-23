@@ -231,6 +231,7 @@ mvn test            # 45 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / 
 - `GITIGNORE` 只判断 `.gitignore` 的规则能不能覆盖这个名字（含 `!` 反选与顺序生效），不读文件内容、不做密钥内容扫描；「密钥不入库」只按文件名（`.env` / `id_rsa` / `*.pem` / `*.key` / `.npmrc` 等）判断，`.example` / `.sample` / `.template` 不算；目录名（如 `lib/`）也能被反引号包住后抽出来。
 - 同一篇文档里同一类声明只取第一次出现（作为主判定）；第二次起不同值另记一条 `CONFLICT`。
 - 被核验仓库遍历时跳过 `node_modules / target / dist / tmp / .git / .venv / .hana / samples` 等目录（`samples` 是自带的演示仓库，不算项目自身代码）。
+- 文档路径默认 `README.md`；仓库没 README 时，核验会自动按 `AGENTS.md` → `docs|doc|paper` 子目录 → 根目录任意 `.md` 的顺序换一份候选（选文件夹时的自动回填也用同一套规则）；整个仓库一个 `.md` 都没有时直接报「仓库里没有可核验的 Markdown 文档」，不生成空报告。文档不足 500 字时不显示覆盖度（密度没意义）。
 
 ## 八、许可
 

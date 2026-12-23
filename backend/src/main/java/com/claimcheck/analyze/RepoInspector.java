@@ -80,8 +80,8 @@ public final class RepoInspector {
         return s.isEmpty() ? root.toString() : s;
     }
 
-    /** 挑一份最合适的文档用于对账。 */
-    private static String detectDoc(Path root) {
+    /** 挑一份最合适的文档用于对账；仓库里没有 markdown 时返回空串。 */
+    public static String detectDoc(Path root) {
         for (String c : DOC_CANDIDATES) {
             Path p = root.resolve(c);
             if (Files.isRegularFile(p)) {

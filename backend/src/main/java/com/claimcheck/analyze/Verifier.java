@@ -25,10 +25,26 @@ public final class Verifier {
         Path root = Paths.get(project.repoPath);
         if (!Files.isDirectory(root)) throw new BizException(400, "仓库路径不存在：" + project.repoPath);
 
-        String rel = (project.docPath == null || project.docPath.isBlank())
+        String asked = (project.docPath == null || project.docPath.isBlank())
                 ? "README.md" : project.docPath.trim().replace('\\', '/');
+        String rel = asked;
         Path doc = root.resolve(rel);
-        if (!Files.isRegularFile(doc)) throw new BizException(400, "文档不存在：" + rel);
+        // 没 README 不死路：文档路径是默认值（或留空）时，自动换到 AGENTS.md / docs/*.md 等候选
+        boolean isDefault = project.docPath == null || project.docPath.isBlank() || asked.equalsIgnoreCase("README.md");
+        if (!Files.isRegularFile(doc) && isDefault) {
+            String alt = RepoInspector.detectDoc(root);
+            if (alt != null && !alt.isBlank()) {
+                rel = alt.replace('\\', '/');
+                doc = root.resolve(rel);
+            }
+        }
+        if (!Files.isRegularFile(doc)) {
+            String hint = RepoInspector.detectDoc(root);
+            if (hint != null && !hint.isBlank()) {
+                throw new BizException(400, "文档不存在：" + rel + "（仓库里可用的候选：" + hint + "）");
+            }
+            throw new BizException(400, "仓库里没有可核验的 Markdown 文档（README.md / AGENTS.md / docs/*.md 都没找到）：" + rel);
+        }
 
         long t0 = System.currentTimeMillis();
         String text;
