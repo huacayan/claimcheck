@@ -40,13 +40,13 @@
 |---|---|---|
 | 项目登记 | 本地仓库路径（「选择文件夹…」由本机后端进程内直接调 Windows Shell 的 IFileOpenDialog 弹系统文件夹选择框，不依赖 powershell 子进程；弹不出时自动退回网页内目录浏览）+ 文档相对路径 + 可选数据库连接（用于核对记录数） | `#/projects` 新建/编辑弹窗 |
 | 一次核验 | 抽声明 → 逐条探针 → 写库 → 汇总三态计数 | 点「运行核验」 |
-| 报告页 | 三态统计卡片 + 环形图；按 已证实/证伪/存疑 过滤；按规则筛选、关键词搜索、只看未裁决；每条声明一张卡片（原文、期望、实查、证据、行号） | `#/runs/:id` |
+| 报告页 | 三态统计卡片 + 环形图；覆盖度条（每千字多少条可核验声明，低覆盖给警告）；按 已证实/证伪/存疑 过滤；按规则筛选、关键词搜索、只看未裁决；每条声明一张卡片（原文、期望、实查、证据、行号） | `#/runs/:id` |
 | 人工裁决 | `改文档` / `补代码` / `接受现状` / `确认为真` + 备注，追加留痕；顶部显示待处理已裁决进度 | 每条声明的「裁决」按钮 |
 | 基线对比 | 把一次记录设为基线 → 再核验 → 列出「新增 / 消失 / 结论变化」的声明（修复清单） | 报告页顶部 |
 | 导出修复清单 | 把证伪 + 存疑条目与已记裁决导出为 Markdown 表格（`修复清单-项目名-run编号.md`） | 报告页「导出修复清单」按钮 |
 | 全局统计 | 项目数、核验次数、声明总数、三态累计 | 项目页顶部数字条 |
 
-规则表、判定口径、claim_key 与已知边界见 [`docs/rules.md`](docs/rules.md)；架构与表设计见 [`docs/architecture.md`](docs/architecture.md)；
+规则表、判定口径、claim_key 与已知边界见 [`docs/rules.md`](docs/rules.md)；README 怎么写才可核验见 [`docs/readme-standard.md`](docs/readme-standard.md)；架构与表设计见 [`docs/architecture.md`](docs/architecture.md)；
 两分钟演示脚本见 [`docs/demo-script.md`](docs/demo-script.md)；简化版论文见 [`paper/paper.md`](paper/paper.md)。
 
 ## 三、目录结构
@@ -70,7 +70,7 @@ claimcheck/
 ├── sql/demo-data.sql              演示项目种子（导入后项目页多出 demo-repo）
 ├── samples/demo-repo/             自带的最小演示仓库（故意写错，不参与自检扫描）
 ├── release/                       成品包：claimcheck.war + dist + 启动脚本（免构建直接跑）
-├── docs/                          需求 · 设计 · 架构 · 规则口径 · 演示脚本 · openapi.yaml
+├── docs/                          需求 · 设计 · 架构 · 规则口径 · README 写作标准 · 演示脚本 · openapi.yaml
 ├── paper/paper.md                 简化版论文（7 章）
 ├── assets/architecture.svg        架构图（相对路径引用）
 ├── .github/workflows/ci.yml       CI：mvn test + mvn package + npm run build

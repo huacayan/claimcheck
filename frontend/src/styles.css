@@ -157,6 +157,21 @@ body {
 .filters2 .el-checkbox { margin-left: 2px; }
 .adj-progress { color: var(--muted); font-size: 12px; }
 
+/* ---------- 覆盖度条 ---------- */
+.coverage {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 0 0 12px; padding: 8px 12px; border-radius: 10px;
+  background: #f1f5f9; border: 1px solid var(--line); font-size: 13px; color: var(--ink);
+}
+.coverage .cov-num { font-weight: 600; }
+.coverage .cov-detail { color: var(--muted); font-size: 12px; }
+.coverage.cov-low { background: #fef2f2; border-color: #fecaca; }
+.coverage.cov-low .cov-num { color: #b91c1c; }
+.coverage .cov-warn { color: #b91c1c; font-size: 12px; }
+.coverage.cov-thin { background: #fffbeb; border-color: #fde68a; }
+.coverage.cov-thin .cov-num { color: #b45309; }
+.coverage .cov-thin { color: #b45309; font-size: 12px; }
+
 /* ---------- 声明卡片 ---------- */
 .claim-list { display: flex; flex-direction: column; gap: 10px; }
 .claim-card { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 10px; padding: 12px 16px; }

@@ -37,6 +37,20 @@
       <div class="chart-box"><div ref="chartEl" class="chart"></div></div>
     </div>
 
+    <!-- 覆盖度：声明数 / 千字；低覆盖时提醒「没有证伪 != 没问题」 -->
+    <div class="coverage" v-if="density !== null" :class="'cov-' + coverageLevel">
+      <span class="cov-num">覆盖度 {{ density }} 条/千字</span>
+      <span class="cov-detail">
+        {{ claims.length }} 条可核验声明 / {{ (run.docChars / 1000).toFixed(1) }} 千字
+      </span>
+      <span v-if="coverageLevel === 'low'" class="cov-warn">
+        可核验声明很少，没有证伪不代表文档没问题（同一份文档写得多就可以核得多）
+      </span>
+      <span v-else-if="coverageLevel === 'thin'" class="cov-thin">
+        可核验声明偏少，建议按 docs/readme-standard.md 把硬事实写具体
+      </span>
+    </div>
+
     <!-- 基线对比 -->
     <div class="compare-panel" v-if="compare">
       <div class="compare-head" v-if="compare.status === 'OK'">
@@ -240,6 +254,20 @@ const ruleOptions = computed(() => {
 const pendingClaims = computed(() => claims.value.filter((c) => c.verdict !== 'CONFIRMED'))
 const pendingCount = computed(() => pendingClaims.value.length)
 const adjudicatedCount = computed(() => pendingClaims.value.filter(hasAdj).length)
+
+// 覆盖度：每千字有多少条可核验声明（写得太简单时，「0 证伪」并不说明文档没问题）
+const density = computed<number | null>(() => {
+  const chars = Number(run.value?.docChars || 0)
+  if (!chars) return null
+  return Math.round((claims.value.length / (chars / 1000)) * 10) / 10
+})
+const coverageLevel = computed(() => {
+  const d = density.value
+  if (d === null) return 'ok'
+  if (d < 1) return 'low'
+  if (d < 2) return 'thin'
+  return 'ok'
+})
 
 const filtered = computed(() => {
   let list = claims.value
