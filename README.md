@@ -69,6 +69,7 @@ claimcheck/
 ├── sql/schema.sql                 4 张表：project / check_run / claim / adjudication
 ├── sql/demo-data.sql              演示项目种子（导入后项目页多出 demo-repo）
 ├── samples/demo-repo/             自带的最小演示仓库（故意写错，不参与自检扫描）
+├── samples/plain-readme/          低覆盖反面例子（写得很简单、只抽到 1 条声明，不参与自检扫描）
 ├── release/                       成品包：claimcheck.war + dist + 启动脚本（免构建直接跑）
 ├── docs/                          需求 · 设计 · 架构 · 规则口径 · README 写作标准 · 演示脚本 · openapi.yaml
 ├── paper/paper.md                 简化版论文（7 章）
@@ -168,6 +169,7 @@ npm run build          # → dist/
 ### 9. 演示数据与自带样例
 
 - `samples/demo-repo` 是一份故意写错的最小仓库（不参与本仓库自检扫描）：实际「3 张表」却写「4 张表」、缺「docs/api.md」与「reset-db.bat」、只有 `@WebServlet` 所以「4 个接口」存疑。新建项目选这个目录点运行核验，能看到 34 条声明、证实 26 / 证伪 7 / 存疑 1。
+- `samples/plain-readme` 是反面的例子：只有 1 条可核验声明（`Vue 3`）/ 1288 字 = 0.8 条/千字，报告页会亮红色「低覆盖」警告（可核验声明很少，没有证伪不代表文档没问题）。
 - 想要现成的项目记录，就把 `sql/demo-data.sql` 里的 `@repo` 改成你本机仓库绝对路径后执行（导入后项目页多出 `demo-repo（演示）`）。
 
 ### 10. 测试与 CI

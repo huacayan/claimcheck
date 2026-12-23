@@ -171,6 +171,8 @@ body {
 .coverage.cov-thin { background: #fffbeb; border-color: #fde68a; }
 .coverage.cov-thin .cov-num { color: #b45309; }
 .coverage .cov-thin { color: #b45309; font-size: 12px; }
+.help-list { margin: 8px 0 0; padding-left: 20px; line-height: 1.9; font-size: 13px; }
+.help-list code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
 
 /* ---------- 声明卡片 ---------- */
 .claim-list { display: flex; flex-direction: column; gap: 10px; }

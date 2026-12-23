@@ -37,18 +37,22 @@
       <div class="chart-box"><div ref="chartEl" class="chart"></div></div>
     </div>
 
-    <!-- 覆盖度：声明数 / 千字；低覆盖时提醒「没有证伪 != 没问题」 -->
+    <!-- 覆盖度：声明数 / 千字；低覆盖时直接把写法建议写出来（外部项目没有本仓库的文档也能照着改） -->
     <div class="coverage" v-if="density !== null" :class="'cov-' + coverageLevel">
       <span class="cov-num">覆盖度 {{ density }} 条/千字</span>
       <span class="cov-detail">
         {{ claims.length }} 条可核验声明 / {{ (run.docChars / 1000).toFixed(1) }} 千字
       </span>
-      <span v-if="coverageLevel === 'low'" class="cov-warn">
-        可核验声明很少，没有证伪不代表文档没问题（同一份文档写得多就可以核得多）
-      </span>
-      <span v-else-if="coverageLevel === 'thin'" class="cov-thin">
-        可核验声明偏少，建议按 docs/readme-standard.md 把硬事实写具体
-      </span>
+      <template v-if="coverageLevel !== 'ok'">
+        <span :class="coverageLevel === 'low' ? 'cov-warn' : 'cov-thin'">
+          {{ coverageLevel === 'low'
+            ? '可核验声明很少，没有证伪不代表文档没问题。把硬事实写具体一点：'
+            : '可核验声明偏少，建议把硬事实写具体：' }}
+          写具体数字（如 4 张表、17 个接口、68 个 jar、15 条记录）、文件名写完整（带扩展名）、
+          版本写主版本（如 Vue 3、Servlet 6、MySQL 8）、目录树用标准 ├── 缩进、命令写全（如 npm run dev）
+        </span>
+        <el-button link type="primary" size="small" @click="helpVisible = true">写法建议</el-button>
+      </template>
     </div>
 
     <!-- 基线对比 -->
@@ -164,6 +168,22 @@
       <div v-if="!loading && !filtered.length" class="empty">这个筛选下没有声明。</div>
     </div>
 
+    <!-- 写法建议弹框 -->
+    <el-dialog v-model="helpVisible" title="怎样把硬事实写到可核验" width="640px">
+      <p class="hint">覆盖度低时不代表文档写得不对，而是能用机器对账的内容太少。按下面写，能核的就多了：</p>
+      <ol class="help-list">
+        <li><b>数字写具体值</b>：<code>4 张表</code>、<code>17 个接口</code>、<code>68 个 jar</code>、<code>15 条事件</code>；不写「若干」「大量」「一键」。写不出数字就删那句。</li>
+        <li><b>文件名 / 路径写完整</b>：<code>reset-db.bat</code>、<code>src/api/request.ts</code>、<code>pom.xml</code>；不写「相关脚本」。</li>
+        <li><b>版本写主版本</b>：<code>Vue 3</code>、<code>Jakarta Servlet 6</code>、<code>MySQL 8</code>；不写「最新版」。</li>
+        <li><b>目录树用标准缩进</b>：<code>├──</code> / <code>└──</code>，每级缩进一次，机器会还原成相对路径逐个查。</li>
+        <li><b>命令写全</b>：<code>npm run dev</code>、<code>sql/schema.sql</code>；脚本名要真的在仓库里。</li>
+        <li><b>引用 / 举例用「」包起来</b>：如「607 个 jar」；引号内是引用，不当你的声明。</li>
+        <li><b>规则说明这类示例段落加豁免</b>：用 <code>&lt;!-- claimcheck:ignore-start --&gt;</code> … <code>&lt;!-- claimcheck:ignore-end --&gt;</code> 包住，单行加 <code>&lt;!-- claimcheck:ignore-line --&gt;</code>。</li>
+        <li><b>过期就改准，不改含糊</b>：脚本删了就删掉那句，不要把「双击 start.bat」改成「一键启动」。</li>
+      </ol>
+      <template #footer><el-button type="primary" @click="helpVisible = false">知道了</el-button></template>
+    </el-dialog>
+
     <!-- 裁决对话框 -->
     <el-dialog v-model="adjVisible" title="人工裁决" width="520px">
       <div class="claim-text mono" v-if="adjClaim">{{ adjClaim.claimText }}</div>
@@ -205,6 +225,7 @@ const filter = ref('ALL')
 const ruleFilter = ref('ALL')
 const keyword = ref('')
 const onlyUnadjudicated = ref(false)
+const helpVisible = ref(false)
 const chartEl = ref<HTMLElement | null>(null)
 let chart: any = null
 
