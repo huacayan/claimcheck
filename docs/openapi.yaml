@@ -1,0 +1,177 @@
+openapi: 3.0.3
+info:
+  title: ClaimCheck API
+  description: 文档声明与代码事实一致性核验系统的后端接口（统一前缀 /claimcheck/api）。
+  version: 1.0.0
+servers:
+  - url: /claimcheck/api
+paths:
+  /ping:
+    get:
+      summary: 探活
+      responses:
+        "200":
+          description: pong
+  /stats/overview:
+    get:
+      summary: 全局统计（项目、核验次数、声明总数、三态累计、裁决数）
+      responses:
+        "200":
+          description: 统计对象
+  /projects:
+    get:
+      summary: 项目列表（带最近一次核验 lastRun）
+      responses:
+        "200":
+          description: 项目数组
+    post:
+      summary: 新建项目
+      responses:
+        "200":
+          description: 新项目
+  /projects/{id}:
+    get:
+      summary: 单个项目
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 项目
+    put:
+      summary: 编辑项目（dbPassword 留空表示沿用旧密码）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 更新后的项目
+    delete:
+      summary: 删除项目（级联删除其 runs / claims / adjudications）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 删除成功
+  /projects/{id}/run:
+    post:
+      summary: 运行一次核验，返回 check_run 汇总
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: check_run 汇总
+  /runs:
+    get:
+      summary: 某个项目最近 50 次运行
+      parameters:
+        - name: projectId
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 运行数组
+  /runs/{id}:
+    get:
+      summary: 报告详情（run + claims，claims 含 evidence 与 adjudications）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 报告
+    delete:
+      summary: 删除运行（若是基线则同时清空基线）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 删除成功
+  /runs/{id}/compare:
+    get:
+      summary: 与项目基线对比（added / removed / changed）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 对比结果
+  /runs/{id}/baseline:
+    post:
+      summary: 设为项目基线
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 基线记录
+  /claims/{id}/adjudicate:
+    post:
+      summary: 人工裁决（FIX_DOC / FIX_CODE / ACCEPT / CONFIRM）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 新的裁决记录
+  /fs/pick:
+    post:
+      summary: 弹 Windows 文件夹选择框（进程内 JNA + COM）
+      responses:
+        "200":
+          description: 选中的路径与自动识别结果
+  /fs/inspect:
+    get:
+      summary: 只读识别目录：项目名、文档路径、数据库连接、技术栈提示
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 识别结果
+  /fs/dirs:
+    get:
+      summary: 网页内目录浏览（选择框不可用时的备选）
+      parameters:
+        - name: path
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 子目录列表

@@ -263,12 +263,14 @@ public final class Probes {
         return r;
     }
 
-    /** 没有 OpenAPI 规格时的退化数据源：数源码里的路由注解（Spring 风格 @GetMapping 等 + 带路径的 @WebServlet） */
+    /**
+     * 没有 OpenAPI 规格时的退化数据源：只数路由级注解（@GetMapping / @PostMapping / @RequestMapping 的路径）。
+     * @WebServlet 与 web.xml 的 url-pattern 是 servlet 级的（一个 Servlet 可分发多个动作），
+     * 拿它当接口数会误判，只在存疑说明里当参考。
+     */
     private static ProbeResult endpointFromAnnotations(RepoContext ctx, NumSpec spec) {
-        Pattern ann = Pattern.compile(
-                "@(?:get|post|put|delete|patch)Mapping\\s*\\(\\s*(?:value\\s*=\\s*)?[\"']([^\"']+)[\"']"
-                        + "|@RequestMapping\\s*\\(\\s*(?:value\\s*=\\s*)?[\"']([^\"']+)[\"']"
-                        + "|@WebServlet\\s*\\(\\s*(?:urlPatterns\\s*=\\s*)?\\{?\\s*[\"']([^\"']+)[\"']");
+        Pattern ann = Pattern.compile("@(?:Get|Post|Put|Delete|Patch)Mapping|@RequestMapping");
+        Map<String, String> consts = stringConstants(ctx);
         List<String> paths = new ArrayList<>();
         List<String[]> ev = new ArrayList<>();
         Set<String> uniq = new LinkedHashSet<>();
@@ -279,27 +281,129 @@ public final class Probes {
             if (text == null) continue;
             Matcher m = ann.matcher(text);
             while (m.find()) {
-                String pth = m.group(1) != null ? m.group(1) : (m.group(2) != null ? m.group(2) : m.group(3));
-                if (pth == null) continue;
-                if (uniq.add(f + "#" + pth)) {
-                    paths.add(pth);
-                    ev.add(new String[]{f, String.valueOf(1 + countLines(text, m.start()))});
+                int open = m.end();
+                while (open < text.length() && Character.isWhitespace(text.charAt(open))) open++;
+                if (open >= text.length() || text.charAt(open) != '(') continue;
+                int close = matchingParen(text, open);
+                if (close < 0) continue;
+                String args = text.substring(open + 1, close);
+                for (String pth : pathsInArgs(args, consts)) {
+                    String key = f + "#" + pth;
+                    if (uniq.add(key)) {
+                        paths.add(pth);
+                        ev.add(new String[]{f, String.valueOf(1 + countLines(text, m.start()))});
+                    }
                 }
             }
         }
         if (paths.isEmpty()) {
+            int webXmlPatterns = webXmlUrlPatterns(ctx);
+            int servletAnns = countMatches(ctx, "(?m)@WebServlet\\s*\\(");
+            StringBuilder extra = new StringBuilder();
+            if (servletAnns > 0 || webXmlPatterns > 0) {
+                extra.append("；仓库里有 ");
+                if (servletAnns > 0) extra.append("@WebServlet ").append(servletAnns).append(" 处");
+                if (servletAnns > 0 && webXmlPatterns > 0) extra.append("、");
+                if (webXmlPatterns > 0) extra.append("web.xml url-pattern ").append(webXmlPatterns).append(" 条");
+                extra.append("，但这些是 servlet 级注册，一个 Servlet 可分发多个动作，不能当接口数");
+            }
             return ProbeResult.unsure("无法自动核验").ev("probe", null, null, null,
-                    "仓库中没有 OpenAPI/Swagger 规格文件，也没有可数的路由注解（@GetMapping / @RequestMapping / @WebServlet 等）；文档里的接口清单是自然语言，无法作为机器可读契约核对数量");
+                    "仓库中没有 OpenAPI/Swagger 规格文件，也没有可数的路由级注解（@GetMapping / @PostMapping / @RequestMapping）；"
+                            + "文档里的接口清单是自然语言，无法作为机器可读契约核对数量" + extra);
         }
         int count = paths.size();
         String actual = count + " 个";
         ProbeResult r = spec.matches(count) ? ProbeResult.confirmed(actual) : ProbeResult.refuted(actual);
         r.ev("probe", null, null, null,
-                "没有 OpenAPI 规格，改为统计源码里的路由注解（@GetMapping/@PostMapping/@RequestMapping 的路径，带路径的 @WebServlet）：" + count + " 处");
+                "没有 OpenAPI 规格，改为统计源码里的路由级注解（@GetMapping/@PostMapping/@RequestMapping 的路径）：" + count + " 处");
         for (int i = 0; i < Math.min(6, ev.size()); i++) {
             r.ev("file", ev.get(i)[0], parseInt(ev.get(i)[1], 1), paths.get(i), null);
         }
         return r;
+    }
+
+    /** 从注解参数里取出路径：字符串字面量（以 / 开头）与可解析的常量引用（X / Cls.X） */
+    private static List<String> pathsInArgs(String args, Map<String, String> consts) {
+        List<String> out = new ArrayList<>();
+        Matcher lit = Pattern.compile("\"([^\"]+)\"").matcher(args);
+        while (lit.find()) {
+            String v = lit.group(1);
+            if (v.startsWith("/")) out.add(v);
+        }
+        if (!out.isEmpty()) return out;
+        // 没有字面量时试着解常量引用（@RequestMapping(ApiPaths.BASE) / @WebServlet(ROOT)）
+        Matcher id = Pattern.compile("(?<![\\w.])(?:[A-Z][A-Za-z0-9_]*\\.)?([A-Z_][A-Z0-9_]*)").matcher(args);
+        while (id.find()) {
+            String v = consts.get(id.group(1));
+            if (v != null && v.startsWith("/")) out.add(v);
+        }
+        return out;
+    }
+
+    /** 收集源码里的字符串常量：`static final String NAME = "/x"` 这类，供注解里的常量引用解析 */
+    private static Map<String, String> stringConstants(RepoContext ctx) {
+        Map<String, String> out = new LinkedHashMap<>();
+        Pattern p = Pattern.compile("(?m)^\\s*(?:public|private|protected)?\\s*(?:static\\s+)?(?:final\\s+)?String\\s+([A-Z_][A-Z0-9_]*)\\s*=\\s*\"([^\"]+)\"");
+        for (String f : ctx.files()) {
+            String lf = f.toLowerCase();
+            if (!lf.endsWith(".java") && !lf.endsWith(".kt")) continue;
+            String text = ctx.read(f, 200_000);
+            if (text == null) continue;
+            Matcher m = p.matcher(text);
+            while (m.find()) out.putIfAbsent(m.group(1), m.group(2));
+        }
+        return out;
+    }
+
+    /** 找与 openIdx 处 '(' 配对的 ')'（跳过字符串与字符字面量） */
+    private static int matchingParen(String text, int openIdx) {
+        int depth = 0;
+        for (int i = openIdx; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '"') {
+                i++;
+                while (i < text.length() && text.charAt(i) != '"') {
+                    if (text.charAt(i) == '\\') i++;
+                    i++;
+                }
+                continue;
+            }
+            if (c == '(') depth++;
+            else if (c == ')') {
+                depth--;
+                if (depth == 0) return i;
+            }
+        }
+        return -1;
+    }
+
+    /** 数仓库 web.xml 里的 servlet url-pattern 条数（仅用于存疑时的说明证据） */
+    private static int webXmlUrlPatterns(RepoContext ctx) {
+        int n = 0;
+        for (String f : ctx.files()) {
+            String lf = f.toLowerCase();
+            if (!lf.endsWith("/web.xml") && !lf.equals("web.xml")) continue;
+            String text = ctx.read(f, 200_000);
+            if (text == null) continue;
+            Matcher m = Pattern.compile("<url-pattern>").matcher(text);
+            while (m.find()) n++;
+        }
+        return n;
+    }
+
+    /** 统计整个仓库源码里某个正则的出现次数（用于存疑说明证据） */
+    private static int countMatches(RepoContext ctx, String regex) {
+        Pattern p = Pattern.compile(regex);
+        int n = 0;
+        for (String f : ctx.files()) {
+            String lf = f.toLowerCase();
+            if (!lf.endsWith(".java") && !lf.endsWith(".kt")) continue;
+            String text = ctx.read(f, 200_000);
+            if (text == null) continue;
+            Matcher m = p.matcher(text);
+            while (m.find()) n++;
+        }
+        return n;
     }
 
     // ------------------------------------------------------------- DATA_COUNT

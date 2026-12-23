@@ -2,7 +2,7 @@
 
 ## 摘要
 
-AI 辅助编程让“代码和文档一起产出”成为常态，但文档中的功能宣称、数量统计、文件路径和脚本命令并不总是与代码仓库一致。本文设计并实现 ClaimCheck：一个面向本地代码仓库的文档声明核验系统。系统从 Markdown 文档中按 8 类规则抽取可验证声明（另有目录树 TREE 与文档内矛盾 CONFLICT 两项专项检查），为每类声明配置确定性探针（文件清单、依赖清单、SQL 建表语句与 INSERT 种子行数、源码标识、OpenAPI 规格或路由注解、被核验项目数据库的 COUNT 查询），给出“证实 / 证伪 / 存疑”三态结论与可定位证据，并支持人工裁决与基线对比。以真实项目 README（20 733 字符）为样本的一次核验得到 78 条声明，其中证实 61 条、证伪 14 条、存疑 3 条，发现文档声称的 607 个 jar 实际只有 68 个、6 个 `.bat` 脚本与一个目录不存在等真实问题。系统前端采用 Vue 3 + Element Plus + ECharts，后端采用纯 Jakarta Servlet 6 + JDBC + Gson，数据库为 MySQL 8/9。
+AI 辅助编程让“代码和文档一起产出”成为常态，但文档中的功能宣称、数量统计、文件路径和脚本命令并不总是与代码仓库一致。本文设计并实现 ClaimCheck：一个面向本地代码仓库的文档声明核验系统。系统从 Markdown 文档中按 8 类规则抽取可验证声明（另有目录树 TREE 与文档内矛盾 CONFLICT 两项专项检查），为每类声明配置确定性探针（文件清单、依赖清单、SQL 建表语句与 INSERT 种子行数、源码标识、OpenAPI 规格或路由注解、被核验项目数据库的 COUNT 查询），给出“证实 / 证伪 / 存疑”三态结论与可定位证据，并支持人工裁决与基线对比。以真实项目 README（20 733 字符）为样本的一次核验得到 77 条声明，其中证实 72 条、证伪 3 条、存疑 2 条，发现文档声称的 607 个 jar 实际只有 68 个、目录树里列的 store 目录不存在等真实问题；另以仓库自带的 34 条声明回归夹具把三态分布钉住。系统前端采用 Vue 3 + Element Plus + ECharts，后端采用纯 Jakarta Servlet 6 + JDBC + Gson，数据库为 MySQL 8/9。
 
 **关键词**：文档一致性；声明核验；确定性探针；证据定位；三态判定；Jakarta Servlet
 
@@ -330,30 +330,35 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ### 6.2 真实样本：一份真实项目的 README.md
 
-样本为一份真实项目的 `README.md`（20 733 字符，441 行）。核验结果：
+样本为一份真实项目的 `README.md`（20 733 字符，441 行）。核验结果（2026-12-23 复测）：
 
 | 指标 | 值 |
 |---|---|
-| 声明总数 | 78 |
-| 证实 | 61 |
-| 证伪 | 14 |
-| 存疑 | 3 |
-| 用时 | 约 1500 ms |
+| 声明总数 | 77 |
+| 证实 | 72 |
+| 证伪 | 3 |
+| 存疑 | 2 |
+| 用时 | 约 1 秒（955 ms） |
 
 证伪条目中发现的实际不一致：
 
-1. **jar 数量**：文档写 `607 个 jar / 23MB`，探针在 `lib` 目录数到 **68 个 / 21.4MB**。
-2. **6 个脚本文件不存在**：`reset-db.bat`、`build-all.bat`、`start-backend.bat`、`start.bat`、`build.bat`、`start-frontend.bat` 均被 README 目录树罗列，但仓库根目录里一个都没有（`FILE` 与目录树 `TREE` 各报 5 条，另有 `start-frontend.bat` 在正文里被提到）。
-3. **目录树里列出的目录不存在**：`frontend/src/store/`（`TREE` 证伪）。
-4. 另有一条 `client.mjs` 被抽取为文件声明，实为 `node_modules` 内 vite 文件，探针按项目文件判为不存在——属于已知误报，可用裁决「接受现状」处理。
+1. **jar 数量与体积**：文档写 `607 个 jar / 23MB`，探针在 `lib` 目录数到 **68 个 / 21.4MB**（数量差近十倍）。
+2. **目录树里列的目录不存在**：`frontend/src/store/`（`TREE` 证伪）。
+3. 另有一条 `client.mjs` 被抽取为文件声明，实为 `node_modules` 内 vite 文件，探针按项目文件判为不存在——属于已知误报，可用裁决「接受现状」处理。
 
-29 条目录树 `TREE` 声明里 21 条证实、6 条证伪，并把 `backend/pom.xml` 这类层级路径还原到完整相对路径再比对。
+27 条目录树 `TREE` 声明里 26 条证实、1 条证伪，并把 `backend/pom.xml` 这类层级路径按缩进栈还原到完整相对路径再比对。
 
 需要说明的是 DATA_COUNT：文档写 `灌完后：15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号`，这是对种子数据规模的陈述。探针据此去数 `sql/data.sql` 的 `INSERT INTO` 元组（cat 15、event 41、volunteer 6）和 `schema.sql` 的 `sys_user`（3），四条全部证实；同时在证据里附上在线库 `SELECT COUNT(*)` 的结果（19 / 39 / 10 / 7），并注明“可能已被后续操作修改，仅作参考”。
 
-存疑 3 条：`45 个接口` —— 仓库没有 OpenAPI/Swagger 规格，也没有可数的路由注解（该项目用 web.xml + BaseServlet 自行分发），探针拒绝猜测；另两条是 `CONFLICT`：文档第 101 行写 `41 条事件`、第 219 行写 `3 条事件`，第 426 行写 `45 个接口`、第 428 行写 `34 个接口`——同一文档内两处声称区间不相交，标存疑交人工裁决。
+存疑 2 条：`45 个接口` —— 仓库没有 OpenAPI/Swagger 规格，也没有可数的路由级注解（该项目用 web.xml + BaseServlet 自行分发，探针只在证据里写上“web.xml url-pattern 若干条，但 servlet 注册不等于接口数”）；另一条是 `CONFLICT`：文档第 426 行写 `45 个接口`、第 428 行写 `34 个接口`——同一文档内两处声称区间不相交，标存疑交人工裁决。（“删一只有 3 条事件的猫”这类实例描述不参与总量比对，所以未产生第二条矛盾。）
 
-证实条目包括：`TABLE_COUNT=5`（`sql/schema.sql` 的 5 条 `CREATE TABLE`）、`ROLE:ADMIN/ZONE_ADMIN/VOLUNTEER`、`TECH:vue/element-plus/echarts/pinia/vite/mysql/maven/gson/servlet/tomcat`（带主版本的 Vue 3、MySQL 8、Servlet 6 均与依赖主版本一致）、`NPM_SCRIPT:dev/build`、`TREE` 21 条、以及 `pom.xml`、`web.xml`、`db.properties`、`schema.sql`、`dev-server.mjs` 等文件。
+证实条目包括：`TABLE_COUNT=5`（`sql/schema.sql` 的 5 条 `CREATE TABLE`）、`ROLE:ADMIN/ZONE_ADMIN/VOLUNTEER`（剔注释后命中的字面量/常量）、`TECH:vue/element-plus/echarts/pinia/vite/mysql/maven/gson/servlet/tomcat`（带主版本的 Vue 3、MySQL 8、Servlet 6 均与依赖主版本一致）、`NPM_SCRIPT:dev/build`、`TREE` 26 条、以及 `pom.xml`、`web.xml`、`db.properties`、`schema.sql`、`dev-server.mjs` 等文件。
+
+补充说明：该样本上一轮（2026-12-21）曾报出 6 个 `.bat` 脚本不存在；之后样本仓库补齐了这些脚本，本轮复测已全部证实（多 11 条证实），数字变化正好验证了“改完再核一次”的基线对比闭环。
+
+### 6.2.1 自带回归夹具：samples/demo-repo
+
+仓库内自带一份故意写错的最小仓库（不参与本工具自检扫描）：3 张表却写「4 张表」、缺少 `docs/api.md` 与 `reset-db.bat`、只有 `@WebServlet` 所以「4 个接口」存疑。核验得到 **34 条声明，证实 26 / 证伪 7 / 存疑 1**；JUnit 用例 `DemoRepoSampleTest` 把这一分布钉死，作为回归门禁。
 
 ### 6.3 基线对比测试
 
@@ -364,11 +369,15 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 - 数据源边界：有种子脚本时 DATA_COUNT 按 `INSERT` 元组判定（在线库只作参考证据）；无种子脚本且未配数据库时返回 UNSURE。
 - 无 package.json 时 NPM_SCRIPT 与前端 TECH 判 UNSURE；有 package.json 但在 scripts/依赖中缺失时判 REFUTED。
 - 人工裁决接口 `POST /api/claims/{id}/adjudicate` 追加记录；报告页每条声明可多次裁决并全部展示。
-- 重复运行同一文档：除耗时外，三态分布完全一致（78/61/14/3），验证探针的确定性。
+- 重复运行同一文档：除耗时外，三态分布完全一致（77/72/3/2），验证探针的确定性。
 
-### 6.5 性能
+### 6.5 自动化测试
 
-一次核验（78 条声明，含 4 次种子脚本计数与 4 次在线库 COUNT 查询）耗时约 1.5 秒；`RepoContext` 一次遍历即可被所有探针复用，被核验仓库（排除 node_modules/target 后）遍历约 0.1 秒。前端报告页首屏渲染 < 1 秒。
+`backend/src/test` 共 37 个 JUnit 5 用例（`NumSpecTest` 7、`ClaimExtractorTest` 16、`ProbesTest` 13、`DemoRepoSampleTest` 1），不连数据库、不启 Tomcat，`mvn test` 即可；`.github/workflows/ci.yml` 在 push / PR 时跑 `mvn test` → `mvn package` 与前端 `npm ci` → `npm run build`。
+
+### 6.6 性能
+
+一次核验（77 条声明，含 4 次种子脚本计数与 4 次在线库 COUNT 查询）耗时约 1 秒（955 ms）；`RepoContext` 一次遍历即可被所有探针复用，被核验仓库（排除 node_modules/target 后）遍历约 0.1 秒。前端报告页首屏渲染 < 1 秒。
 
 ---
 
@@ -376,7 +385,7 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ### 7.1 已完成的工作
 
-本文围绕“文档声称与代码事实是否一致”这一问题，完成了从声明分类、规则抽取、确定性探针、三态判定、证据模型到基线对比与人工裁决的闭环系统，并在真实项目 README 上验证出 14 条证伪结论（含 6 个脚本、一个目录、一处 jar 数量与体积不符等）。系统只使用 Servlet、JDBC、Gson 与原生 SQL，全部逻辑透明、可逐行讲解。
+本文围绕“文档声称与代码事实是否一致”这一问题，完成了从声明分类、规则抽取、确定性探针、三态判定、证据模型到基线对比与人工裁决的闭环系统，并在真实项目 README 上验证出实际不一致（jar 数量与体积、目录树里的不存在目录等），另以自带夹具钉住三态分布作回归门禁。系统只使用 Servlet、JDBC、Gson 与原生 SQL，全部逻辑透明、可逐行讲解。
 
 ### 7.2 局限
 
@@ -395,4 +404,4 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ---
 
-*本文所述系统与数据均来自本机实际运行结果：样本核验 78 条声明（证实 61 / 证伪 14 / 存疑 3，约 1500 ms）；样例仓库基线对比 新增 1 / 变化 1。*
+*本文所述系统与数据均来自本机实际运行结果：真实样本 77 条声明（证实 72 / 证伪 3 / 存疑 2，955 ms）；自带夹具 34 条（26 / 7 / 1）；自检 63 条（62 / 0 / 1）；样例仓库基线对比 新增 1 / 变化 1。*

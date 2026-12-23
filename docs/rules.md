@@ -4,15 +4,15 @@
 
 | rule_id | 文档里长什么样 | 探针怎么查 | 判定 |
 |---|---|---|---|
-| `FILE` | `reset-db.bat`、`pom.xml`、`views/cat/List.vue` | 遍历仓库文件清单（跳过 `node_modules`、`target`、`dist`、`release`、`git` 等），按文件名或路径后缀匹配 | 找到即证实；找不到即证伪；`startup.bat` 等外部工具文件名不抽取 |
+| `FILE` | `reset-db.bat`、`pom.xml`、`views/cat/List.vue` | 遍历仓库文件清单（跳过 `node_modules`、`target`、`dist`、`.git`、`samples` 等），按文件名或路径后缀匹配 | 找到即证实；找不到即证伪；`startup.bat` 等外部工具文件名不抽取 |
 | `JAR_COUNT` | `607 个 jar` | 数仓库里 `**/lib/**.jar` 的数量与总大小 | 数量相等即证实；不等即证伪，actual 写实际数量与 MB |
 | `TABLE_COUNT` | `5 张（数据）表` | 扫所有 `.sql` 的 `CREATE TABLE`，按表名去重 | 数量相等即证实；不等即证伪，证据给出每张表的 `文件:行号` |
-| `ENDPOINT_COUNT` | `45 个接口` | 只认 `openapi*.json/yaml`、`swagger*.json` 等机器可读规格，数 paths 下的 HTTP 方法 | 有规格就比数量；**没有规格一律存疑**（自然语言接口表格不算契约） |
+| `ENDPOINT_COUNT` | `45 个接口` | 优先数 OpenAPI/Swagger 规格（JSON 里数 HTTP 方法键；YAML 里数方法行）；没有规格时只数**路由级**注解（`@GetMapping/@PostMapping/@RequestMapping` 的路径，支持数组与常量引用）；`@WebServlet` 与 web.xml 的 `url-pattern` 是 servlet 级，不当接口数，只在存疑证据里写出来 | 有规格/注解就比数量；两者都没有一律存疑（自然语言接口表格不算契约） |
 | `DATA_COUNT` | `15 只猫 / 41 条事件 / 6 名志愿者 / 3 个账号` | 先在仓库 `.sql` 里数 `INSERT INTO <表>` 的元组（种子脚本，应对照“灌完后 N 条”这类说法）；没有种子脚本时才用项目配置的 MySQL，`SHOW TABLES` 找候选表，`SELECT COUNT(*)` | 种子行数或在线行数相等即证实；不等即证伪；两种数据源都取不到 → 存疑。有种子时另附在线库 COUNT 作参考证据 |
 | `NPM_SCRIPT` | `npm run dev` | 读 `package.json` 的 `scripts` | 存在即证实并附实际命令；有 package.json 但没这个脚本即证伪；没有 package.json → 存疑 |
 | `ROLE` | `ADMIN`、`ZONE_ADMIN`、`VOLUNTEER` | 在源码（.java/.ts/.vue/.sql/...，跳过 md 与 docs）里找大小写敏感的独立词 | 任意一处出现即证实（附 `文件:行号`）；找不到即证伪 |
 | `TECH` | `Vue 3`、`Element Plus`、`MySQL`、`Gson`、`Tomcat 11`、`Jakarta Servlet` | 前端看 `package.json` 的 dependencies/devDependencies；后端看 `pom.xml`；Python 看 `requirements.txt`/`pyproject.toml`；Docker 看 Dockerfile | 找到即证实并附版本/文件行号；文档带主版本（如 Vue 3 / Servlet 6 / MySQL 8）时还要比依赖的实际主版本，不等即证伪；依赖清单存在但没这个依赖即证伪；没有清单 → 存疑 |
-| `TREE` | 目录树代码块里的 `├──` / `└──` 条目 | 按缩进（每 4 列一级）还原完整相对路径（首行目录名与仓库根同名则忽略，否则当树根前缀），比对文件系统 | 文件存在即证实（目录则看是否目录）；不存在即证伪 |
+| `TREE` | 目录树代码块里的 `├──` / `└──` 条目 | 按缩进栈（父节点 = 最近一个缩进更小的条目，不限 4 列）还原完整相对路径（首行目录名与仓库根同名则忽略，否则当树根前缀），比对文件系统 | 文件存在即证实（目录则看是否目录）；不存在即证伪 |
 | `CONFLICT` | 同一 `claim_key` 在文档里两处写的声称值不一致（如 41 条事件 / 3 条事件） | 不需要仓库：抽取时发现同 key 区间完全不相交就补一条 `CONFLICT:<原 key>` | 一律存疑（无法判断哪一处为准，交人工裁决） |
 
 ## 三态定义
@@ -58,6 +58,7 @@
 - `TECH` 声明带主版本时（`Vue 3`、`Servlet 6`、`MySQL 8`）与依赖实际版本的主版本比对；依赖写 `^3.5.13`、`8.3.0` 等都能取主版本。
 - `ROLE` 扫描时剔除注释（`//`、`/* */`、`--`、`<!-- -->`），保留字符串字面量。
 - 抽取排除：引号内、`claimcheck:ignore-start/end` 区段、`claimcheck:ignore-line` 行；疑问句（行尾 `？/?`）也当叙述跳过；每类上限（FILE / TREE 80、TECH 20、DATA_COUNT / ROLE 12、数量类 5）。
+- `DATA_COUNT` 的「实例描述」不抽：数字前紧邻「有」「每」（如「删一只有 3 条事件的猫」「每只猫 …」）不当总量声明，也不参与 `CONFLICT` 比对。
 
 ## 抽取时的排除
 

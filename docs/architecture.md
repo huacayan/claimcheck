@@ -9,12 +9,12 @@
 ┌───────────────────────────────▼────────────────────────────────────────┐
 │                    Tomcat 10/11 · Jakarta Servlet 6                     │
 │  CorsFilter → PingServlet / ProjectServlet / RunServlet / ClaimServlet /  │
-│               StatsServlet                                              │
+│               StatsServlet / FsServlet                                  │
 │                                                                          │
 │  Verifier.verify(project)                                 ••• 一次核验 ••• │
 │    1. 读文档 → SHA-256、字符数                                            │
 │    2. ClaimExtractor.extract(text) → 8 类声明 + TREE/CONFLICT（ClaimDraft）       │
-│    3. RepoContext.files() 一次遍历（跳过 node_modules/target/dist…）       │
+│    3. RepoContext.files() 一次遍历（跳过 node_modules/target/dist/samples…）│
 │    4. Probes.run(ctx, project, draft) → 三态结论 + 证据                    │
 │    5. 落库 check_run + claim → 汇总 total/confirmed/refuted/unsure        │
 └──────────┬───────────────────────────┬─────────────────────────────────┘
@@ -37,7 +37,7 @@
 3. `ClaimExtractor` 按 8 类句式从文档中抽声明（每条：ruleId / claimKey / docLine / expected），另抽 TREE（目录树代码块）与 CONFLICT（同 key 两处声明不一致）专项
 4. 对每条声明调用对应探针：
    - 文件系统探针（FILE、JAR_COUNT、TABLE_COUNT、NPM_SCRIPT、ROLE、TECH）
-   - 接口契约探针（ENDPOINT_COUNT：只认 OpenAPI/Swagger 机器可读规格）
+   - 接口契约探针（ENDPOINT_COUNT：优先 OpenAPI/Swagger 规格；没有则只数路由级注解，@WebServlet/web.xml 不算）
    - 数据探针（DATA_COUNT：优先数仓库 `.sql` 的 `INSERT INTO` 种子元组数，没有种子脚本才连被核验项目自己的库 `SELECT COUNT(*)`）
 5. `claim` 表逐条写入 verdict / actual / evidence_json，回填 `check_run` 四个计数
 6. 前端 `GET /api/runs/{id}` 拉报告；`GET /api/runs/{id}/compare` 与项目基线对比
@@ -69,3 +69,10 @@
 依赖只有 `jakarta.servlet-api`、`mysql-connector-j`、`gson`、`jna` 四个（`jna` 只用于在进程内调 Windows 的文件夹选择框）。
 没有隐藏的魔法：路由是 `@WebServlet` 注解，JSON 是 Gson，SQL 是 PreparedStatement，
 答辩时任何一行都能讲清楚。
+
+## 验证与回归
+
+- 单元测试：`backend/src/test` 37 个 JUnit 5 用例（`NumSpecTest` / `ClaimExtractorTest` / `ProbesTest` / `DemoRepoSampleTest`），`mvn test` 即可，不连库不启 Tomcat。
+- 回归夹具：`samples/demo-repo`（故意写错的小仓库）→ 34 条声明，证实 26 / 证伪 7 / 存疑 1，由 `DemoRepoSampleTest` 钉住。
+- CI：`.github/workflows/ci.yml`（`mvn test` → `mvn package`；`npm ci` → `npm run build`，上传 war 与 dist 产物）。
+- 部署自检：`preflight.bat` 逐项检查 JDK/Tomcat/war/dist/db.properties/MySQL 端口/探活；`release/` 放了成品 war 与 dist，`start.bat` 会自动选用。

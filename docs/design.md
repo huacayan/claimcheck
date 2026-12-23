@@ -66,7 +66,7 @@ flowchart TB
 | 页面 / 模块 | 文件 | 职责 |
 |---|---|---|
 | 项目列表 | `frontend/src/views/Projects.vue` | 全局统计条；项目卡片（最近一次核验摘要）；新建 / 编辑弹窗；「选择文件夹…」调 `/api/fs/pick`，选完用 `/api/fs/inspect` 自动回填项目名、文档路径、数据库连接、技术栈提示；运行核验；删除；历史 |
-| 报告页 | `frontend/src/views/RunReport.vue` | 三态筛选（全部 / 证实 / 证伪 / 存疑）；ECharts 环形图；声明卡片（原文行、声称值、实查值、证据 `文件:行号`、行号）；基线对比条（新增 / 消失 / 结论变化）；人工裁决按钮 |
+| 报告页 | `frontend/src/views/RunReport.vue` | 三态筛选（全部 / 证实 / 证伪 / 存疑）；ECharts 环形图；按规则筛选、关键词搜索、只看未裁决；声明卡片（原文行、声称值、实查值、证据 `文件:行号`、行号）；基线对比条（新增 / 消失 / 结论变化）；人工裁决按钮与待处理进度；导出修复清单 Markdown |
 | 接口层 | `frontend/src/api/request.ts`、`index.ts` | axios 实例；响应拦截器解包 `{code, msg, data}`，`code!=0` 统一报错提示；全部接口集中在此，页面里不拼 URL |
 | 路由 | `frontend/src/router/index.ts` | hash 路由：`/projects`、`/runs/:id` |
 
@@ -95,7 +95,7 @@ flowchart TB
 | | `ClaimDao` | 声明批量写入、按 run 列、追加/读取裁决 |
 | 模型（model） | `Project` / `CheckRun` / `Claim` / `Adjudication` | 与 4 张表一一对应的 POJO |
 
-**分层规则**：Servlet 不直接写 SQL，DAO 不碰 HttpServletRequest；分析类不依赖 Servlet，输入是文件路径与文本、输出是值对象。这样 `ClaimExtractor`、`Probes` 可以独立回归（改完抽取规则跑一遍真实项目 README，三态分布 38 / 8 / 1）。
+**分层规则**：Servlet 不直接写 SQL，DAO 不碰 HttpServletRequest；分析类不依赖 Servlet，输入是文件路径与文本、输出是值对象。这样 `ClaimExtractor`、`Probes` 可以独立回归：`backend/src/test` 有 37 个 JUnit 5 用例（`NumSpec` / `ClaimExtractor` / `Probes` / `DemoRepoSampleTest`），`mvn test` 即可；其中 `DemoRepoSampleTest` 用仓库自带的 `samples/demo-repo` 把三态分布（34 / 26 / 7 / 1）钉住。
 
 ## 3. 数据库设计
 

@@ -128,7 +128,7 @@ public final class ClaimExtractor {
         boolean inFence = false;
         boolean treeRootDecided = false;
         String treeRoot = "";
-        Map<Integer, String> treeStack = new HashMap<>();
+        List<TreeEntry> treeStack = new ArrayList<>();
 
         for (int i = 0; i < lines.length && out.size() < MAX_CLAIMS; i++) {
             String raw = lines[i];
@@ -221,6 +221,8 @@ public final class ClaimExtractor {
             while (m.find()) {
                 String noun = nounKey(m.group(5));
                 if (noun == null) continue;
+                // 「有 3 条事件的猫」「每只猫 …」是单条记录/实例描述，不是总量声明
+                if (isInstanceCount(scan, m.start(2))) continue;
                 String spec = specOf(m.group(1), m.group(2), m.group(3), m.group(6));
                 if (spec == null) continue;
                 record(out, first, conflicted, cap, "DATA_COUNT", "DATA_COUNT:" + noun, text400, lineNo, spec);
@@ -365,12 +367,25 @@ public final class ClaimExtractor {
         };
     }
 
-    /** 解析一行目录树条目，更新祖先栈，返回当前条目的完整相对路径（目录以 / 结尾）；不是树条目返回 null */
-    private static String treePathOf(String raw, Map<Integer, String> stack, String treeRoot) {
+    /** 目录树条目：缩进位置 + 还原出的完整相对路径 */
+    private static final class TreeEntry {
+        final int indent;
+        final String path;
+
+        TreeEntry(int indent, String path) {
+            this.indent = indent;
+            this.path = path;
+        }
+    }
+
+    /**
+     * 解析一行目录树条目，按缩进栈找父条目（比固定 4 列/级能容忍 2 空格、3 空格等缩进），
+     * 返回当前条目的完整相对路径（目录以 / 结尾）；不是树条目返回 null。
+     */
+    private static String treePathOf(String raw, List<TreeEntry> stack, String treeRoot) {
         int p1 = raw.indexOf("├──"), p2 = raw.indexOf("└──");
         int pos = p1 >= 0 ? p1 : p2;
         if (pos < 0) return null;
-        int depth = pos / 4;
         String rest = raw.substring(pos + 3).trim();
         if (rest.isEmpty()) return null;
         int sp = 0;
@@ -378,14 +393,23 @@ public final class ClaimExtractor {
         String name = rest.substring(0, sp);
         if (name.isEmpty() || name.length() > 160) return null;
         if (!name.matches("[A-Za-z0-9_\\-./]+")) return null;
-        String parent = depth > 0 ? stack.getOrDefault(depth - 1, "") : (treeRoot == null ? "" : treeRoot);
+        while (!stack.isEmpty() && stack.get(stack.size() - 1).indent >= pos) {
+            stack.remove(stack.size() - 1);
+        }
+        String parent = stack.isEmpty() ? (treeRoot == null ? "" : treeRoot) : stack.get(stack.size() - 1).path;
         String path = parent + name;
         if (path.startsWith("/") || path.contains("..")) return null;
-        stack.put(depth, path);
-        List<Integer> deeper = new ArrayList<>();
-        for (Integer k : stack.keySet()) if (k > depth) deeper.add(k);
-        for (Integer k : deeper) stack.remove(k);
+        stack.add(new TreeEntry(pos, path));
         return path;
+    }
+
+    /** 「有 3 条事件的猫」「每只猫有 3 条事件」是实例描述，不是总量声明 */
+    private static boolean isInstanceCount(String scan, int numberStart) {
+        int k = numberStart - 1;
+        while (k >= 0 && (scan.charAt(k) == ' ' || scan.charAt(k) == '\t')) k--;
+        if (k < 0) return false;
+        char c = scan.charAt(k);
+        return c == '有' || c == '每';
     }
 
     /** 把「」『』“”引号内的内容替换为空格（长度不变），引用的说法不算声明 */

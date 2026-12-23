@@ -70,6 +70,7 @@ if not exist "%CATALINA_BASE%\conf\server.xml" (
 )
 
 set "WAR_SRC=%APP_DIR%backend\target\claimcheck.war"
+if not exist "%WAR_SRC%" if exist "%APP_DIR%release\claimcheck.war" set "WAR_SRC=%APP_DIR%release\claimcheck.war"
 set "WAR_DST=%CATALINA_BASE%\webapps\claimcheck.war"
 set "WAR_CHANGED="
 
@@ -91,6 +92,7 @@ if exist "%WAR_SRC%" (
     echo [WARN] claimcheck.war not found. Build it first:
     echo        cd backend
     echo        mvn -Dmaven.repo.local=lib clean package
+    echo        or use release\claimcheck.war shipped in the repo.
     echo.
   )
 )
@@ -110,12 +112,17 @@ if not exist "%CATALINA_BASE%\webapps\claimcheck\index.html" (
   )
 )
 if exist "%APP_DIR%frontend\dist\index.html" (
+  set "DIST_DIR=%APP_DIR%frontend\dist"
+) else (
+  set "DIST_DIR=%APP_DIR%release\dist"
+)
+if exist "%DIST_DIR%\index.html" (
   if exist "%CATALINA_BASE%\webapps\claimcheck" (
     echo [INFO] Syncing frontend dist into webapp
-    xcopy /e /i /y /d "%APP_DIR%frontend\dist\*" "%CATALINA_BASE%\webapps\claimcheck\" >nul
+    xcopy /e /i /y /d "%DIST_DIR%\*" "%CATALINA_BASE%\webapps\claimcheck\" >nul
   )
 ) else (
-  echo [WARN] frontend\dist not found. The UI will not be served until you run:
+  echo [WARN] frontend dist not found. The UI will not be served until you run:
   echo        cd frontend
   echo        npm install
   echo        npm run build

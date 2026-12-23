@@ -153,6 +153,9 @@ body {
 .filter-btn.active { background: #0f172a; border-color: #0f172a; color: #fff; }
 .filter-btn .count { opacity: 0.7; margin-left: 2px; }
 .filter-note { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.filters2 { margin-top: -4px; }
+.filters2 .el-checkbox { margin-left: 2px; }
+.adj-progress { color: var(--muted); font-size: 12px; }
 
 /* ---------- 声明卡片 ---------- */
 .claim-list { display: flex; flex-direction: column; gap: 10px; }

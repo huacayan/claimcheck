@@ -97,6 +97,21 @@
       <span class="filter-note" v-if="run.baselineRunId">基线 #{{ run.baselineRunId }}</span>
     </div>
 
+    <!-- 二级筛选：规则 / 关键词 / 只看未裁决 / 导出 -->
+    <div class="filters filters2">
+      <el-select v-model="ruleFilter" size="small" style="width: 150px">
+        <el-option label="全部规则" value="ALL" />
+        <el-option v-for="r in ruleOptions" :key="r.id" :label="`${r.label} (${r.count})`" :value="r.id" />
+      </el-select>
+      <el-input v-model="keyword" size="small" placeholder="搜声称值 / 实查值 / 原文 / key" clearable style="width: 230px" />
+      <el-checkbox v-model="onlyUnadjudicated" size="small">只看未裁决</el-checkbox>
+      <span class="spacer"></span>
+      <span class="adj-progress" v-if="pendingCount">
+        待处理（证伪/存疑）已裁决 {{ adjudicatedCount }} / {{ pendingCount }}
+      </span>
+      <el-button size="small" :disabled="!pendingCount" @click="exportRepairList">导出修复清单</el-button>
+    </div>
+
     <!-- 声明卡片 -->
     <div class="claim-list" v-loading="loading">
       <div v-for="c in filtered" :key="c.claimId" class="claim-card" :class="'vc-' + c.verdict.toLowerCase()">
@@ -173,6 +188,9 @@ const run = ref<any>(null)
 const claims = ref<any[]>([])
 const compare = ref<any>(null)
 const filter = ref('ALL')
+const ruleFilter = ref('ALL')
+const keyword = ref('')
+const onlyUnadjudicated = ref(false)
 const chartEl = ref<HTMLElement | null>(null)
 let chart: any = null
 
@@ -211,10 +229,62 @@ const ruleLabel = (id: string) => RULE_LABEL[id] || id
 const verdictLabel = (v: string) => VERDICT_LABEL[v] || v
 const decisionLabel = (d: string) => DECISION_LABEL[d] || d
 
-const filtered = computed(() => {
-  if (filter.value === 'ALL') return claims.value
-  return claims.value.filter((c) => c.verdict === filter.value)
+const hasAdj = (c: any) => !!(c.adjudications && c.adjudications.length)
+
+const ruleOptions = computed(() => {
+  const m: Record<string, number> = {}
+  for (const c of claims.value) m[c.ruleId] = (m[c.ruleId] || 0) + 1
+  return Object.keys(m).map((id) => ({ id, label: ruleLabel(id), count: m[id] }))
 })
+
+const pendingClaims = computed(() => claims.value.filter((c) => c.verdict !== 'CONFIRMED'))
+const pendingCount = computed(() => pendingClaims.value.length)
+const adjudicatedCount = computed(() => pendingClaims.value.filter(hasAdj).length)
+
+const filtered = computed(() => {
+  let list = claims.value
+  if (filter.value !== 'ALL') list = list.filter((c) => c.verdict === filter.value)
+  if (ruleFilter.value !== 'ALL') list = list.filter((c) => c.ruleId === ruleFilter.value)
+  if (onlyUnadjudicated.value) list = list.filter((c) => !hasAdj(c))
+  const kw = keyword.value.trim().toLowerCase()
+  if (kw) {
+    list = list.filter((c) =>
+      [c.claimKey, c.claimText, c.expected, c.actual]
+        .some((v) => String(v ?? '').toLowerCase().includes(kw))
+    )
+  }
+  return list
+})
+
+/** 导出修复清单（Markdown）：证伪与存疑条目 + 已记的裁决，方便贴进任务清单 */
+function exportRepairList() {
+  if (!run.value) return
+  const rows = pendingClaims.value
+  const esc = (s: any) => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ')
+  const lines: string[] = []
+  lines.push(`# 修复清单 · ${run.value.projectName}`)
+  lines.push('')
+  lines.push(`- 文档：\`${run.value.docPath}\`（${run.value.docChars} 字符）`)
+  lines.push(`- 核验：#${run.value.runId}（${run.value.createdAt}）`)
+  lines.push(`- 合计：${run.value.total} 条声明，证实 ${run.value.confirmed} / 证伪 ${run.value.refuted} / 存疑 ${run.value.unsure}`)
+  lines.push(`- 待处理：${rows.length} 条（已裁决 ${adjudicatedCount.value} 条）`)
+  lines.push('')
+  lines.push('| # | 结论 | 规则 | 文档行 | 文档声称 | 探针实查 | 裁决 | 声明原文 |')
+  lines.push('|---|---|---|---|---|---|---|---|')
+  rows.forEach((c, i) => {
+    const adj = hasAdj(c) ? c.adjudications.map((a: any) => `${decisionLabel(a.decision)}${a.note ? '：' + a.note : ''}`).join('；') : '—'
+    lines.push(`| ${i + 1} | ${verdictLabel(c.verdict)} | ${ruleLabel(c.ruleId)} | ${c.docLine} | ${esc(c.expected)} | ${esc(c.actual)} | ${esc(adj)} | ${esc(c.claimText)} |`)
+  })
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `修复清单-${run.value.projectName}-run${run.value.runId}.md`
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
 
 function countOf(v: string) {
   if (!claims.value) return 0
@@ -232,6 +302,9 @@ async function load() {
     claims.value = data.claims || []
     compare.value = await api.compare(id)
     filter.value = 'ALL'
+    ruleFilter.value = 'ALL'
+    keyword.value = ''
+    onlyUnadjudicated.value = false
     await nextTick()
     renderChart()
   } catch (e: any) {

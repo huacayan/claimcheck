@@ -23,7 +23,10 @@ public class RepoContext {
 
     private static final Set<String> SKIP_DIRS = new HashSet<>(Arrays.asList(
             "node_modules", ".git", "target", "dist", ".venv", "__pycache__",
-            ".idea", ".vscode", "release", ".gradle", ".cache", "tmp", ".next", "coverage", ".hana"
+            ".idea", ".vscode", ".gradle", ".cache", "tmp", ".next", "coverage", ".hana",
+            // 自带的演示仓库，不属于项目自身的代码/建表脚本；
+            // 注：release/ 不跳过（目录里也有 .sql，TABLE_COUNT 按表名去重，不会重复计数）
+            "samples"
     ));
 
     private static final int MAX_FILES = 40000;

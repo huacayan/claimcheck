@@ -30,7 +30,9 @@
 
 数量类的写法也能读：「约 20 个」「近 30 张」「超过 40 条」「5~6 张」「六张表」都能抽出来，按区间判定；`JAR_COUNT` 带上体积时（「607 个 jar / 23MB」）连体积一起比（容差 10%）；`TECH` 带主版本时（Vue 3、Servlet 6）会拿依赖的实际主版本比，不等就证伪。
 
-一次实测（一份 2 万字的真实项目 README）：**78 条声明，证实 61 / 证伪 14 / 存疑 3，用时约 1.5 秒**。证伪里包括数量对不上（文档写「`lib/` 有 607 个 jar」，实际数到 68 个）、文件对不上（目录树列的 6 个 `.bat` 脚本仓库里一个都没有）、目录树里列的 `frontend/src/store/` 不存在；存疑的是「45 个接口」（没有 OpenAPI 规格、也没有可数的路由注解）与 2 条文档内矛盾（同文档两处对同一件事写法不同）。
+一次实测（一份 2 万字的真实项目 README）：**77 条声明，证实 72 / 证伪 3 / 存疑 2，用时约 1 秒**（2026-12-23 复测）。证伪里包括数量对不上（文档写「`lib/` 有 607 个 jar」，实际数到 68 个 / 21.4MB）、目录树里列的「frontend/src/store/」不存在、一条「client.mjs」实为 node_modules 内文件（已知误报）；存疑的是「45 个接口」（项目用「web.xml」+ 自写分发，数不到路由级注解）与 1 条文档内矛盾（同一文档里两处接口数写法不符）。
+
+仓库自带的 `samples/demo-repo` 是一份故意写错的小仓库（不参与本仓库自检扫描），登记后一次可得 **34 条，证实 26 / 证伪 7 / 存疑 1**，用来对照看三种结论。
 
 ## 二、功能
 
@@ -38,9 +40,10 @@
 |---|---|---|
 | 项目登记 | 本地仓库路径（「选择文件夹…」由本机后端进程内直接调 Windows Shell 的 IFileOpenDialog 弹系统文件夹选择框，不依赖 powershell 子进程；弹不出时自动退回网页内目录浏览）+ 文档相对路径 + 可选数据库连接（用于核对记录数） | `#/projects` 新建/编辑弹窗 |
 | 一次核验 | 抽声明 → 逐条探针 → 写库 → 汇总三态计数 | 点「运行核验」 |
-| 报告页 | 三态统计卡片 + 环形图；按 已证实/证伪/存疑 过滤；每条声明一张卡片（原文、期望、实查、证据、行号） | `#/runs/:id` |
-| 人工裁决 | `改文档` / `补代码` / `接受现状` / `确认为真` + 备注，追加留痕 | 每条声明的「裁决」按钮 |
+| 报告页 | 三态统计卡片 + 环形图；按 已证实/证伪/存疑 过滤；按规则筛选、关键词搜索、只看未裁决；每条声明一张卡片（原文、期望、实查、证据、行号） | `#/runs/:id` |
+| 人工裁决 | `改文档` / `补代码` / `接受现状` / `确认为真` + 备注，追加留痕；顶部显示待处理已裁决进度 | 每条声明的「裁决」按钮 |
 | 基线对比 | 把一次记录设为基线 → 再核验 → 列出「新增 / 消失 / 结论变化」的声明（修复清单） | 报告页顶部 |
+| 导出修复清单 | 把证伪 + 存疑条目与已记裁决导出为 Markdown 表格（`修复清单-项目名-run编号.md`） | 报告页「导出修复清单」按钮 |
 | 全局统计 | 项目数、核验次数、声明总数、三态累计 | 项目页顶部数字条 |
 
 规则表、判定口径、claim_key 与已知边界见 [`docs/rules.md`](docs/rules.md)；架构与表设计见 [`docs/architecture.md`](docs/architecture.md)；
@@ -52,21 +55,27 @@
 claimcheck/
 ├── backend/                       Maven war 工程（纯 Servlet，6 个 Servlet + 7 个分析类，共 27 个 Java 文件）
 │   ├── pom.xml                    依赖：jakarta.servlet-api 6.0.0 / mysql-connector-j 8.3.0 / gson 2.13.2 / jna 5.13.0
-│   └── src/main/java/com/claimcheck/
-│       ├── common/                Result / BizException / DbUtil / JsonUtil / WebUtil / FolderPicker
-│       ├── filter/CorsFilter.java
-│       ├── model/                 Project / CheckRun / Claim / Adjudication
-│       ├── dao/                   ProjectDao / RunDao / ClaimDao
-│       ├── analyze/               ClaimExtractor（抽 8 类声明 + TREE/CONFLICT）/ Probes（确定性探针）
-│       │                          / NumSpec（数量规格）/ RepoContext（仓库文件遍历）/ RepoInspector（自动识别）/ Verifier（一次核验）
-│       └── servlet/               Ping / Project / Run / Claim / Stats / Fs
+│   ├── src/main/java/com/claimcheck/
+│   │   ├── common/                Result / BizException / DbUtil / JsonUtil / WebUtil / FolderPicker
+│   │   ├── filter/CorsFilter.java
+│   │   ├── model/                 Project / CheckRun / Claim / Adjudication
+│   │   ├── dao/                   ProjectDao / RunDao / ClaimDao
+│   │   ├── analyze/               ClaimExtractor（抽 8 类声明 + TREE/CONFLICT）/ Probes（确定性探针）
+│   │   │                          / NumSpec（数量规格）/ RepoContext（仓库文件遍历）/ RepoInspector（自动识别）/ Verifier（一次核验）
+│   │   └── servlet/               Ping / Project / Run / Claim / Stats / Fs
+│   └── src/test/java/             37 个 JUnit 5 用例（NumSpec / ClaimExtractor / Probes / demo-repo 回归夹具）
 ├── frontend/                      Vue 3 + Vite + Element Plus + ECharts
 │   └── src/  api/ router/ views/（Projects.vue、RunReport.vue）
 ├── sql/schema.sql                 4 张表：project / check_run / claim / adjudication
-├── docs/                          需求 · 设计 · 架构 · 规则口径 · 演示脚本
+├── sql/demo-data.sql              演示项目种子（导入后项目页多出 demo-repo）
+├── samples/demo-repo/             自带的最小演示仓库（故意写错，不参与自检扫描）
+├── release/                       成品包：claimcheck.war + dist + 启动脚本（免构建直接跑）
+├── docs/                          需求 · 设计 · 架构 · 规则口径 · 演示脚本 · openapi.yaml
 ├── paper/paper.md                 简化版论文（7 章）
 ├── assets/architecture.svg        架构图（相对路径引用）
+├── .github/workflows/ci.yml       CI：mvn test + mvn package + npm run build
 ├── AGENTS.md                      给 AI 与协作者的项目约定、坑
+├── preflight.bat                  演示前自检（JDK/Tomcat/war/dist/db.properties/MySQL 端口/探活）
 ├── .env.example                   数据库环境变量示例
 └── .gitignore                     忽略 target/dist/node_modules/db.properties/lib
 ```
@@ -141,11 +150,36 @@ npm run build          # → dist/
 
 | 文件 | 作用 |
 |---|---|
-| `start.bat` | 双击启动 Tomcat。先探 8080 上 `/api/ping`：已在跑就只开浏览器；首次启动会在同级 `.run-claimcheck` 建 CATALINA_BASE 并拷入 `backend/target/claimcheck.war`；启动后 8 秒自动打开 http://localhost:8080/claimcheck/ |
+| `start.bat` | 双击启动 Tomcat。先探 8080 上 `/api/ping`：已在跑就只开浏览器；首次启动会在同级 `.run-claimcheck` 建 CATALINA_BASE 并拷入 `backend/target/claimcheck.war`（找不到时自动改用 `release/claimcheck.war`）；启动后 8 秒自动打开 http://localhost:8080/claimcheck/ |
 | `stop.bat` | 停止该 Tomcat 实例 |
+| `preflight.bat` | 演示前自检：JDK / Tomcat / war / 前端 dist / `db.properties` / MySQL 3306 端口 / `/api/ping` 探活逐项 PASS/FAIL |
 | `local.env.bat.example` | 路径不在默认位置时，复制成 `local.env.bat` 覆盖 `CATALINA_HOME` / `JAVA_HOME` / `CATALINA_BASE` / `APP_PORT` / `APP_CONTEXT` |
 
-默认假设 Tomcat 在 `C:\Program Files\Java\apache-tomcat-11.0.22\apache-tomcat-11.0.22`、JDK 在 `C:\Program Files\Java\jdk-21`；不同就用 `local.env.bat` 覆盖，不用改脚本本身。首次启动前需先 `mvn -Dmaven.repo.local=lib clean package` 产出 war。
+默认假设 Tomcat 在 `C:\Program Files\Java\apache-tomcat-11.0.22\apache-tomcat-11.0.22`、JDK 在 `C:\Program Files\Java\jdk-21`；不同就用 `local.env.bat` 覆盖，不用改脚本本身。
+
+### 8. 免构建直接跑（release 包）
+
+`release/` 目录里放着成品：`claimcheck.war`、`dist/`（前端）、`sql/`（建库与演示种子）、三个 bat。克隆后不装 Maven / Node 也能跑：
+
+1. 建库：`cmd /c "mysql -uroot -p你的密码 --default-character-set=utf8mb4 < sql\schema.sql"`
+2. 配连接：`copy backend\src\main\resources\db.properties.example backend\src\main\resources\db.properties`，改密码
+3. 双击 `preflight.bat` 看哪项不对 → 双击 `start.bat`（会自动用 `release/claimcheck.war` 与 `release/dist`）
+
+### 9. 演示数据与自带样例
+
+- `samples/demo-repo` 是一份故意写错的最小仓库（不参与本仓库自检扫描）：实际「3 张表」却写「4 张表」、缺「docs/api.md」与「reset-db.bat」、只有 `@WebServlet` 所以「4 个接口」存疑。新建项目选这个目录点运行核验，能看到 34 条声明、证实 26 / 证伪 7 / 存疑 1。
+- 想要现成的项目记录，就把 `sql/demo-data.sql` 里的 `@repo` 改成你本机仓库绝对路径后执行（导入后项目页多出 `demo-repo（演示）`）。
+
+### 10. 测试与 CI
+
+```bash
+cd backend
+mvn test            # 37 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / demo-repo 回归夹具
+```
+
+测试不连数据库、不启 Tomcat，全在内存/临时目录里跑；`DemoRepoSampleTest` 把 `samples/demo-repo` 的三态分布（34/26/7/1）钉死，改了抽取或探针而结果跑偏会第一个报警。
+
+`.github/workflows/ci.yml`：push / PR 时自动跑 `mvn test` → `mvn package`（上传 war 产物）与前端 `npm ci` → `npm run build`（上传 dist 产物）。
 
 ## 五、接口一览
 
@@ -169,12 +203,15 @@ npm run build          # → dist/
 | POST | `/runs/{id}/baseline` | — | 设为项目基线 |
 | DELETE | `/runs/{id}` | — | 删除该次运行（若它是基线则同时清空基线） |
 | POST | `/claims/{id}/adjudicate` | `{decision: FIX_DOC\|FIX_CODE\|ACCEPT\|CONFIRM, note}` | 新的裁决记录 |
+| GET | `/fs/inspect` | `path` | 只读识别：项目名、文档路径、数据库连接、技术栈提示 |
+
+一共 17 个接口，机器可读的规格在 `docs/openapi.yaml`（本工具核自己时，「17 个接口」这条声明就靠它证实）。
 
 ## 六、设计取舍
 
 1. **纯 Servlet 而不是 Spring**：一共 6 个 Servlet、3 个 DAO、7 个分析类，pom 里直接依赖只有 4 个（多出的 `jna` 只用来在进程内调 Windows 的文件夹选择框）。路由用 `@WebServlet` 注解，零魔法，任何一行都能在答辩时讲清。
 2. **三态而非二态**：没有证据时写「存疑」（没配库、没有 OpenAPI 规格、探针异常），不把不确定说成证伪。这比「一律通过/不通过」诚实，也让白名单式的判断有处可放。
-3. **探针只做确定性事实**：只读文件清单与清单文件（`pom.xml` 与 `package.json`）；只认 OpenAPI 规格算接口数；只对数据库跑 `SHOW TABLES` 与 `SELECT COUNT(*)`；**不执行被核验项目的任何代码**。
+3. **探针只做确定性事实**：只读文件清单与清单文件（`pom.xml` 与 `package.json`）；接口数只认 OpenAPI 规格或路由级注解；只对数据库跑 `SHOW TABLES` 与 `SELECT COUNT(*)`；**不执行被核验项目的任何代码**。
 4. **`claim_key` 作为跨运行身份**：FILE 用文件名小写，数量类用规则名本身（值变 = 同一条声明的「结论变化」），DATA_COUNT 用 `DATA_COUNT:<noun>`。基线对比按 key 对齐来分「新增/消失/结论变化」。
 5. **证据可定位**：每条证据 `{kind: file|probe, path, line, excerpt, detail}`；`file` 类型都带仓库内相对路径和行号。
 6. **密钥不进仓库**：`db.properties` 已被 gitignore（只提交 `.example`）；被核验项目的数据库密码存 `claimcheck.project`，列表/详情接口把 `dbPassword` 清空，前端只拿到 `hasDb`。
@@ -185,11 +222,11 @@ npm run build          # → dist/
 - 文档里提到的**运行时生成文件 / 被 `.gitignore` 忽略的本地文件**找不到时判「存疑」（本就不入库）；**第三方库内部路径**（`node_modules/...`）因为不扫该目录会被判不存在，属于误报，用「裁决 = 接受现状」处理。
 - 引号（`「」`、`『』`、`“”`）内是引用/举例（如「607 个 jar」），不抽取；规则说明表这类“示例不是声明”的段落，用 HTML 注释 `<!-- claimcheck:ignore-start -->` / `<!-- claimcheck:ignore-end -->` 包住，单行加 `<!-- claimcheck:ignore-line -->`。
 - `FILE` 只核对名字/路径后缀，不核对内容描述是否与文件实际功能一致。
-- `ENDPOINT_COUNT` 优先认 OpenAPI/Swagger 规格；没有规格时退化到数源码里的路由注解（`@GetMapping/@PostMapping/@RequestMapping` 的路径、带路径的 `@WebServlet`）；两者都没有一律存疑（如用 web.xml + BaseServlet 自行分发的项目）。
-- `TREE` 按代码块里 `├──` / `└──` 的缩进（每 4 列一级）还原完整相对路径；首行目录名若与仓库根同名则当项目根忽略，不同名（如 `src/`）当树根前缀；非标准缩进的图会还原错。
-- `CONFLICT` 只在同一 `claim_key` 两处声称值的区间完全不相交时产生（数量类），判存疑不判证伪；不同话题（如“某只猫有 3 条事件”与“共 41 条事件”）也会被标出，需人工裁决。
+- `ENDPOINT_COUNT` 优先认 OpenAPI/Swagger 规格；没有规格时只数**路由级**注解（`@GetMapping/@PostMapping/@RequestMapping` 的路径，支持数组与常量引用）；`@WebServlet` 与 web.xml 的 `url-pattern` 是 servlet 级的（一个 Servlet 可分发多个动作），不拿来当接口数，只在存疑时当证据写出来。两者都没有一律存疑（如用 web.xml + BaseServlet 自行分发的项目）。
+- `TREE` 按代码块里 `├──` / `└──` 的缩进栈（任意缩进宽度，不限 4 列）还原完整相对路径；首行目录名若与仓库根同名则当项目根忽略，不同名（如 `src/`）当树根前缀。
+- `CONFLICT` 只在同一 `claim_key` 两处声称值的区间完全不相交时产生（数量类），判存疑不判证伪；「有 3 条事件的猫」这类**实例描述**（数字前是「有」「每」）不当总量声明，不参与比对。
 - 同一篇文档里同一类声明只取第一次出现（作为主判定）；第二次起不同值另记一条 `CONFLICT`。
-- 被核验仓库遍历时跳过 `node_modules / target / dist / release / tmp / .git / .venv / .hana` 等目录。
+- 被核验仓库遍历时跳过 `node_modules / target / dist / release / tmp / .git / .venv / .hana / samples` 等目录（`samples` 是自带的演示仓库；`release` 是成品包，都不算项目自身代码）。
 
 ## 八、许可
 
