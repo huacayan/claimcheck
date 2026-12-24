@@ -2,7 +2,7 @@
 
 ## 摘要
 
-AI 辅助编程让“代码和文档一起产出”成为常态，但文档中的功能宣称、数量统计、文件路径和脚本命令并不总是与代码仓库一致。本文设计并实现 ClaimCheck：一个面向本地代码仓库的文档声明核验系统。系统从 Markdown 文档中按 8 类规则抽取可验证声明（另有目录树 TREE、文档内矛盾 CONFLICT、忽略规则 GITIGNORE 三项专项检查与内置密钥扫描 SECRET_SCAN），为每类声明配置确定性探针（文件清单、依赖清单、SQL 建表语句与 INSERT 种子行数、源码标识、OpenAPI 规格或路由注解、被核验项目数据库的 COUNT 查询），给出“证实 / 证伪 / 存疑”三态结论与可定位证据，并支持人工裁决与基线对比。以真实项目 README（20 733 字符）为样本的一次核验得到 78 条声明，其中证实 73 条、证伪 3 条、存疑 2 条，发现文档声称的 607 个 jar 实际只有 68 个、目录树里列的 store 目录不存在等真实问题；另以仓库自带的 37 条声明回归夹具把三态分布钉住。系统前端采用 Vue 3 + Element Plus + ECharts，后端采用纯 Jakarta Servlet 6 + JDBC + Gson，数据库为 MySQL 8/9。
+AI 辅助编程让“代码和文档一起产出”成为常态，但文档中的功能宣称、数量统计、文件路径和脚本命令并不总是与代码仓库一致。本文设计并实现 ClaimCheck：一个面向本地代码仓库的文档声明核验系统。系统从 Markdown 文档中按 8 类规则抽取可验证声明（另有目录树 TREE、文档内矛盾 CONFLICT、忽略规则 GITIGNORE 三项专项检查与内置密钥扫描 SECRET_SCAN），为每类声明配置确定性探针（文件清单、依赖清单、SQL 建表语句与 INSERT 种子行数、源码标识、OpenAPI 规格或路由注解、被核验项目数据库的 COUNT 查询），给出“证实 / 证伪 / 存疑”三态结论与可定位证据，并支持人工裁决与基线对比。以真实项目 README（21 572 字符）为样本的一次核验得到 79 条声明，其中证实 74 条、证伪 3 条、存疑 2 条，发现文档声称的 607 个 jar 实际只有 68 个、目录树里列的 store 目录不存在等真实问题；另以仓库自带的 37 条声明回归夹具把三态分布钉住。系统前端采用 Vue 3 + Element Plus + ECharts，后端采用纯 Jakarta Servlet 6 + JDBC + Gson，数据库为 MySQL 8/9。
 
 **关键词**：文档一致性；声明核验；确定性探针；证据定位；三态判定；Jakarta Servlet
 
@@ -133,7 +133,7 @@ flowchart TB
     LG -.->|只读查询| DB2
 ```
 
-一次核验的主流程：前端 `POST /api/projects/{id}/run` → `ProjectServlet` 调 `Verifier.verify(project)` → 读文档并记 `doc_sha256` / `doc_chars` → `ClaimExtractor.extract(text, repoRootName)` 抽声明（含 TREE / CONFLICT / GITIGNORE）→ `RepoContext.files()` 一次遍历仓库文件清单 → 对每条声明调 `Probes.run(ctx, project, draft)` → 写 `check_run` / `claim` → 汇总 total / confirmed / refuted / unsure（末尾再加一条内置的 `SECRET_SCAN:repo` 密钥内容扫描）。
+一次核验的主流程：前端 `POST /api/projects/{id}/run` → `ProjectServlet` 调 `Verifier.verify(project)` → 读文档并记 `doc_sha256` / `doc_chars` → `ClaimExtractor.extract(text, repoRootName)` 抽声明（含 TREE / CONFLICT / GITIGNORE）→ `RepoContext.files()` 一次遍历仓库文件清单 → 对每条声明调 `Probes.run(ctx, project, draft)` → 写 `check_run` / `claim` → 汇总 total / confirmed / refuted / unsure（末尾再加一条内置的 `SECRET_SCAN:repo` 密钥内容扫描）。项目的文档路径可以写多份（`README.md, AGENTS.md, docs/design.md`），此时每份文档各自抽取、`claim_key` 前带文档路径前缀。
 
 版本与环境：前端 Vue 3 + TypeScript + Element Plus + ECharts + Vite；后端 Jakarta Servlet 6（纯 Servlet，无 Spring）+ Gson + JDBC + Maven；数据库 MySQL 8.0+/9.x，4 张表、外键级联；运行环境 JDK 17+、Tomcat 10–11（实测 JDK 21、Tomcat 11.0.22、MySQL 9.4）。
 
@@ -330,12 +330,12 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ### 6.2 真实样本：一份真实项目的 README.md
 
-样本为一份真实项目的 `README.md`（20 733 字符，441 行）。核验结果（2026-12-23 复测）：
+样本为一份真实项目的 `README.md`（21 572 字符，357 行）。核验结果（2026-12-23 复测）：
 
 | 指标 | 值 |
 |---|---|
-| 声明总数 | 78 |
-| 证实 | 73 |
+| 声明总数 | 79 |
+| 证实 | 74 |
 | 证伪 | 3 |
 | 存疑 | 2 |
 | 用时 | 约 1 秒（955 ms） |
@@ -373,11 +373,11 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ### 6.5 自动化测试
 
-`backend/src/test` 共 50 个 JUnit 5 用例（`NumSpecTest` 7、`ClaimExtractorTest` 20、`ProbesTest` 17、`SecretScannerTest` 5、`DemoRepoSampleTest` 1），不连数据库、不启 Tomcat，`mvn test` 即可；`.github/workflows/ci.yml` 在 push / PR 时跑 `mvn test` → `mvn package` 与前端 `npm ci` → `npm run build`。
+`backend/src/test` 共 54 个 JUnit 5 用例（`NumSpecTest` 7、`ClaimExtractorTest` 20、`ProbesTest` 17、`SecretScannerTest` 5、`VerifierDocsTest` 4、`DemoRepoSampleTest` 1），不连数据库、不启 Tomcat，`mvn test` 即可；`.github/workflows/ci.yml` 在 push / PR 时跑 `mvn test` → `mvn package` 与前端 `npm ci` → `npm run build`。
 
 ### 6.6 性能
 
-一次核验（78 条声明，含 4 次种子脚本计数与 4 次在线库 COUNT 查询）耗时约 1 秒（955 ms）；`RepoContext` 一次遍历即可被所有探针复用，被核验仓库（排除 node_modules/target 后）遍历约 0.1 秒。前端报告页首屏渲染 < 1 秒。
+一次核验（79 条声明，含 4 次种子脚本计数与 4 次在线库 COUNT 查询）耗时约 1 秒（955 ms）；`RepoContext` 一次遍历即可被所有探针复用，被核验仓库（排除 node_modules/target 后）遍历约 0.1 秒。前端报告页首屏渲染 < 1 秒。
 
 ---
 
@@ -406,4 +406,4 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ---
 
-*本文所述系统与数据均来自本机实际运行结果：真实样本 78 条声明（证实 73 / 证伪 3 / 存疑 2）；自带夹具 37 条（28 / 8 / 1）；样例仓库基线对比 新增 1 / 变化 1。*
+*本文所述系统与数据均来自本机实际运行结果：真实样本 79 条声明（证实 74 / 证伪 3 / 存疑 2）；自带夹具 37 条（28 / 8 / 1）；样例仓库基线对比 新增 1 / 变化 1。*

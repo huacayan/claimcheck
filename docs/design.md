@@ -96,7 +96,7 @@ flowchart TB
 | | `ClaimDao` | 声明批量写入、按 run 列、追加/读取裁决 |
 | 模型（model） | `Project` / `CheckRun` / `Claim` / `Adjudication` | 与 4 张表一一对应的 POJO |
 
-**分层规则**：Servlet 不直接写 SQL，DAO 不碰 HttpServletRequest；分析类不依赖 Servlet，输入是文件路径与文本、输出是值对象。这样 `ClaimExtractor`、`Probes` 可以独立回归：`backend/src/test` 有 50 个 JUnit 5 用例（`NumSpec` / `ClaimExtractor` / `Probes` / `DemoRepoSampleTest`），`mvn test` 即可；其中 `DemoRepoSampleTest` 用仓库自带的 `samples/demo-repo` 把三态分布（37 / 28 / 8 / 1）钉住。
+**分层规则**：Servlet 不直接写 SQL，DAO 不碰 HttpServletRequest；分析类不依赖 Servlet，输入是文件路径与文本、输出是值对象。这样 `ClaimExtractor`、`Probes` 可以独立回归：`backend/src/test` 有 54 个 JUnit 5 用例（`NumSpec` / `ClaimExtractor` / `Probes` / `DemoRepoSampleTest`），`mvn test` 即可；其中 `DemoRepoSampleTest` 用仓库自带的 `samples/demo-repo` 把三态分布（37 / 28 / 8 / 1）钉住。
 
 ## 3. 数据库设计
 

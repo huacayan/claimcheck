@@ -32,7 +32,7 @@
 
 数量类的写法也能读：「约 20 个」「近 30 张」「超过 40 条」「5~6 张」「六张表」都能抽出来，按区间判定；`JAR_COUNT` 带上体积时（「607 个 jar / 23MB」）连体积一起比（容差 10%）；`TECH` 带主版本时（Vue 3、Servlet 6）会拿依赖的实际主版本比，不等就证伪。
 
-一次实测（一份 2 万字的真实项目 README）：**78 条声明，证实 73 / 证伪 3 / 存疑 2，用时约 1 秒**（2026-12-23 复测）。证伪里包括数量对不上（文档写「`lib/` 有 607 个 jar」，实际数到 68 个 / 21.4MB）、目录树里列的「frontend/src/store/」不存在、一条「client.mjs」实为 node_modules 内文件（已知误报）；存疑的是「45 个接口」（项目用「web.xml」+ 自写分发，数不到路由级注解）与 1 条文档内矛盾（同一文档里两处接口数写法不符）。
+一次实测（一份 2 万字的真实项目 README）：**79 条声明，证实 74 / 证伪 3 / 存疑 2，用时约 1 秒**（2026-12-23 复测）。证伪里包括数量对不上（文档写「`lib/` 有 607 个 jar」，实际数到 68 个 / 21.4MB）、目录树里列的「frontend/src/store/」不存在、一条「client.mjs」实为 node_modules 内文件（已知误报）；存疑的是「45 个接口」（项目用「web.xml」+ 自写分发，数不到路由级注解）与 1 条文档内矛盾（同一文档里两处接口数写法不符）。
 
 仓库自带的 `samples/demo-repo` 是一份故意写错的小仓库（不参与本仓库自检扫描），登记后一次可得 **37 条，证实 28 / 证伪 8 / 存疑 1**，用来对照看三种结论。
 
@@ -65,7 +65,7 @@ claimcheck/
 │   │   ├── analyze/               ClaimExtractor（抽 8 类声明 + TREE/CONFLICT/GITIGNORE）/ Probes（确定性探针）
 │   │   │                          / NumSpec（数量规格）/ RepoContext（仓库文件遍历）/ RepoInspector（自动识别）/ Verifier（一次核验）
 │   │   └── servlet/               Ping / Project / Run / Claim / Stats / Fs
-│   └── src/test/java/             50 个 JUnit 5 用例（NumSpec / ClaimExtractor / Probes / demo-repo 回归夹具）
+│   └── src/test/java/             54 个 JUnit 5 用例（NumSpec / ClaimExtractor / Probes / demo-repo 回归夹具）
 ├── frontend/                      Vue 3 + Vite + Element Plus + ECharts
 │   └── src/  api/ router/ views/（Projects.vue、RunReport.vue）
 ├── sql/schema.sql                 4 张表：project / check_run / claim / adjudication
@@ -178,7 +178,7 @@ npm run build          # → dist/
 
 ```bash
 cd backend
-mvn test            # 50 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / demo-repo 回归夹具
+mvn test            # 54 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / demo-repo 回归夹具
 ```
 
 测试不连数据库、不启 Tomcat，全在内存/临时目录里跑；`DemoRepoSampleTest` 把 `samples/demo-repo` 的三态分布（37/28/8/1）钉死，改了抽取或探针而结果跑偏会第一个报警。
@@ -234,6 +234,7 @@ mvn test            # 50 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / 
 - 同一篇文档里同一类声明只取第一次出现（作为主判定）；第二次起不同值另记一条 `CONFLICT`。
 - 被核验仓库遍历时跳过 `node_modules / target / dist / tmp / .git / .venv / .hana / samples` 等目录（`samples` 是自带的演示仓库，不算项目自身代码）。
 - 文档路径默认 `README.md`；仓库没 README 时，核验会自动按 `AGENTS.md` → `docs|doc|paper` 子目录 → 根目录任意 `.md` 的顺序换一份候选（选文件夹时的自动回填也用同一套规则）；整个仓库一个 `.md` 都没有时直接报「仓库里没有可核验的 Markdown 文档」，不生成空报告。文档不足 500 字时不显示覆盖度（密度没意义）。
+- 项目可以指定**多份文档**（`docPath` 写 `README.md, AGENTS.md, docs/design.md`，逗号 / 顿号 / 分号 / 换行都行）：一次核验把每份文档的声明都抽出来，多文档时 `claim_key` 前面会带文档路径（如 `docs/design.md#TABLE_COUNT`），报告里看 key 就知道来自哪份文档；只写一份时 key 与以前完全一致。
 
 ## 八、许可
 

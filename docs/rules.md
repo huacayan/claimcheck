@@ -44,6 +44,8 @@
 
 同一规则的数量声明（如 `TABLE_COUNT`）在文档里改数字时，key 不变、expected 变，基线对比里呈现为「结论变化」。
 
+一个项目指定多份文档（`README.md, AGENTS.md, docs/design.md`）时，所有 key 前带 `文档路径#` 前缀（如 `docs/design.md#TABLE_COUNT`），避免不同文档的同名声明撞在一起；只写一份时 key 不变。
+
 ## 人工裁决
 
 证伪和存疑不是终点。每条声明可以记一条 `adjudication`：

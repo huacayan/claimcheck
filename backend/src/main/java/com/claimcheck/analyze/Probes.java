@@ -415,7 +415,8 @@ public final class Probes {
         if (spec == null) {
             return ProbeResult.unsure("声明解析不了").ev("probe", null, null, null, "无法解析声明值：" + d.expected);
         }
-        String noun = d.claimKey.substring("DATA_COUNT:".length());
+        int cut = d.claimKey.lastIndexOf("DATA_COUNT:");
+        String noun = cut >= 0 ? d.claimKey.substring(cut + "DATA_COUNT:".length()) : "";
         List<String> candidates = switch (noun) {
             case "cat" -> List.of("cat", "cats");
             case "event" -> List.of("event", "events");

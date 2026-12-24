@@ -60,7 +60,8 @@
           </el-input>
         </el-form-item>
         <el-form-item label="文档相对路径">
-          <el-input v-model="form.docPath" placeholder="README.md" />
+          <el-input v-model="form.docPath" placeholder="README.md（多份用逗号隔开：README.md, AGENTS.md, docs/design.md）" />
+          <div class="form-hint">可写多份文档，用逗号 / 顿号 / 分号 / 换行隔开；多文档时声明的 key 会带上文档前缀。</div>
         </el-form-item>
         <div class="form-section-title">数据库核对（可选）</div>
         <el-form-item label="JDBC URL">
