@@ -138,7 +138,9 @@
         <div class="claim-head">
           <span class="rule-tag">{{ ruleLabel(c.ruleId) }}</span>
           <span class="claim-verdict" :class="'v-' + c.verdict.toLowerCase()">{{ verdictLabel(c.verdict) }}</span>
-          <span class="claim-line" v-if="c.docLine">第 {{ c.docLine }} 行</span>
+          <span class="claim-line" v-if="c.docLine">
+            <template v-if="c.docPath && multiDoc">{{ c.docPath }}:</template>第 {{ c.docLine }} 行
+          </span>
           <span class="claim-key mono">{{ c.claimKey }}</span>
           <span class="spacer"></span>
           <el-button size="small" @click="openAdjudicate(c)">{{ c.adjudications && c.adjudications.length ? '再次裁决' : '裁决' }}</el-button>
@@ -163,6 +165,7 @@
               <span class="adj-tag">{{ decisionLabel(a.decision) }}</span>
               <span class="adj-note">{{ a.note || '（无备注）' }}</span>
               <span class="adj-time">{{ a.createdAt }}</span>
+              <el-button link size="small" type="danger" @click="removeAdj(a)">撤销</el-button>
             </div>
           </div>
         </div>
@@ -269,6 +272,10 @@ const verdictLabel = (v: string) => VERDICT_LABEL[v] || v
 const decisionLabel = (d: string) => DECISION_LABEL[d] || d
 
 const hasAdj = (c: any) => !!(c.adjudications && c.adjudications.length)
+const multiDoc = computed(() => {
+  const docs = String(run.value?.docPath || '').split(',').map((s: string) => s.trim()).filter(Boolean)
+  return docs.length > 1
+})
 
 const ruleOptions = computed(() => {
   const m: Record<string, number> = {}
@@ -441,6 +448,18 @@ function openAdjudicate(c: any) {
   adjDecision.value = 'FIX_DOC'
   adjNote.value = ''
   adjVisible.value = true
+}
+
+/** 撤销一条人工裁决（退错/改主意） */
+async function removeAdj(a: any) {
+  try {
+    await ElMessageBox.confirm(`撤销这条裁决「${decisionLabel(a.decision)}」？`, '撤销裁决', { type: 'warning' })
+    await api.removeAdjudication(a.claimId, a.adjId)
+    ElMessage.success('已撤销')
+    await load()
+  } catch (e: any) {
+    if (e !== 'cancel' && e !== 'close') ElMessage.error(e.message || '撤销失败')
+  }
 }
 
 async function submitAdjudicate() {

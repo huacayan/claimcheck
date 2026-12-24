@@ -163,6 +163,23 @@ paths:
       responses:
         "200":
           description: 新的裁决记录
+  /claims/{claimId}/adjudications/{adjId}:
+    delete:
+      summary: 删除一条人工裁决（退错 / 改主意）
+      parameters:
+        - name: claimId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: adjId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: 删除成功
   /fs/pick:
     post:
       summary: 弹 Windows 文件夹选择框（进程内 JNA + COM）

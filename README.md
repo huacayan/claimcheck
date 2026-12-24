@@ -43,10 +43,10 @@
 | 项目登记 | 本地仓库路径（「选择文件夹…」由本机后端进程内直接调 Windows Shell 的 IFileOpenDialog 弹系统文件夹选择框，不依赖 powershell 子进程；弹不出时自动退回网页内目录浏览）+ 文档相对路径 + 可选数据库连接（用于核对记录数） | `#/projects` 新建/编辑弹窗 |
 | 一次核验 | 抽声明 → 逐条探针 → 写库 → 汇总三态计数 | 点「运行核验」 |
 | 报告页 | 三态统计卡片 + 环形图；覆盖度条（每千字多少条可核验声明，低覆盖给警告）；按 已证实/证伪/存疑 过滤；按规则筛选、关键词搜索、只看未裁决；每条声明一张卡片（原文、期望、实查、证据、行号） | `#/runs/:id` |
-| 人工裁决 | `改文档` / `补代码` / `接受现状` / `确认为真` + 备注，追加留痕；顶部显示待处理已裁决进度 | 每条声明的「裁决」按钮 |
+| 人工裁决 | `改文档` / `补代码` / `接受现状` / `确认为真` + 备注，追加留痕、可撤销误操作；顶部显示待处理已裁决进度 | 每条声明的「裁决」按钮；每条裁决旁「撤销」 |
 | 基线对比 | 把一次记录设为基线 → 再核验 → 列出「新增 / 消失 / 结论变化」的声明（修复清单） | 报告页顶部 |
 | 导出修复清单 | 把证伪 + 存疑条目与已记裁决导出为 Markdown 表格（`修复清单-项目名-run编号.md`） | 报告页「导出修复清单」按钮 |
-| 导出整份报告 | JSON（`claimcheck-run{id}.json`，给 CI / 归档）与自包含 HTML（`claimcheck-run{id}.html`，带样式可直接打印） | 报告页「导出 HTML / 导出 JSON」按钮，后端 `GET /api/runs/{id}/export?format=` |
+| 导出整份报告 | JSON（`claimcheck-run{id}.json`，给 CI / 归档）与自包含 HTML（`claimcheck-run{id}.html`，带样式可直接打印）；都带基线对比（新增 / 消失 / 结论变化） | 报告页「导出 HTML / 导出 JSON」按钮，后端 `GET /api/runs/{id}/export?format=` |
 | 全局统计 | 项目数、核验次数、声明总数、三态累计 | 项目页顶部数字条 |
 
 规则表、判定口径、claim_key 与已知边界见 [`docs/rules.md`](docs/rules.md)；README 怎么写才可核验见 [`docs/readme-standard.md`](docs/readme-standard.md)；架构与表设计见 [`docs/architecture.md`](docs/architecture.md)；
@@ -209,9 +209,10 @@ mvn test            # 61 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / 
 | POST | `/runs/{id}/baseline` | — | 设为项目基线 |
 | DELETE | `/runs/{id}` | — | 删除该次运行（若它是基线则同时清空基线） |
 | POST | `/claims/{id}/adjudicate` | `{decision: FIX_DOC\|FIX_CODE\|ACCEPT\|CONFIRM, note}` | 新的裁决记录 |
+| DELETE | `/claims/{claimId}/adjudications/{adjId}` | — | 撤销一条人工裁决（退错 / 改主意） |
 | GET | `/fs/inspect` | `path` | 只读识别：项目名、文档路径、数据库连接、技术栈提示 |
 
-一共 18 个接口，机器可读的规格在 `docs/openapi.yaml`（本工具核自己时，「18 个接口」这条声明就靠它证实）。
+一共 19 个接口，机器可读的规格在 `docs/openapi.yaml`（本工具核自己时，「19 个接口」这条声明就靠它证实）。
 
 ## 六、设计取舍
 
@@ -233,7 +234,7 @@ mvn test            # 61 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / 
 - `TREE` 按代码块里 `├──` / `└──` 的缩进栈（任意缩进宽度，不限 4 列）还原完整相对路径；首行目录名若与仓库根同名则当项目根忽略，不同名（如 `src/`）当树根前缀。
 - `CONFLICT` 只在同一 `claim_key` 两处声称值的区间完全不相交时产生（数量类），判存疑不判证伪；「有 3 条事件的猫」这类**实例描述**（数字前是「有」「每」）不当总量声明，不参与比对。
 - `GITIGNORE` 只判断 `.gitignore` 的规则能不能覆盖这个名字（含 `!` 反选与顺序生效），不读文件内容、不做密钥内容扫描；「密钥不入库」只按文件名（`.env` / `id_rsa` / `*.pem` / `*.key` / `.npmrc` 等）判断，`.example` / `.sample` / `.template` 不算；目录名（如 `lib/`）也能被反引号包住后抽出来。
-- `SECRET_SCAN` 是内置检查（每次核验都跑，不靠文档声明），判定照 gitleaks：规则表读 gitleaks 默认配置（222 条，MIT）；每条命中走「正则 → 取捕获组里的密钥 → Shannon 熵阈值 → 全局/规则级 allowlist（正则、路径、stopword）」，与 gitleaks 的 `secretGroup`、`gitleaks:allow` 行内豁免一致。只扫**当前工作区**文本文件（跳过 `release/`、压缩产物、锁文件、`.example`），不查 git 历史；命中片段只留前 4 后 4。已推送历史里的泄露请用 gitleaks / GitHub secret scanning 兵底。
+- `SECRET_SCAN` 是内置检查（每次核验都跑，不靠文档声明），判定照 gitleaks：规则表读 gitleaks 默认配置（222 条，MIT）；每条命中走「正则 → 取捕获组里的密钥 → Shannon 熵阈值 → 全局/规则级 allowlist（正则、路径、stopword）」，与 gitleaks 的 `secretGroup`、`gitleaks:allow` 行内豁免一致。只扫**当前工作区**文本文件（跳过 `release/`、压缩产物、锁文件、`.example`），不查 git 历史；命中片段只留前 4 后 4，最多报 20 处（超过会在 `actual` 里标「只列前 20 处，可能已截断」）。已推送历史里的泄露请用 gitleaks / GitHub secret scanning 兵底。
 - 同一篇文档里同一类声明只取第一次出现（作为主判定）；第二次起不同值另记一条 `CONFLICT`。
 - 被核验仓库遍历时跳过 `node_modules / target / dist / tmp / .git / .venv / .hana / samples` 等目录（`samples` 是自带的演示仓库，不算项目自身代码）。
 - 文档路径默认 `README.md`；仓库没 README 时，核验会自动按 `AGENTS.md` → `docs|doc|paper` 子目录 → 根目录任意 `.md` 的顺序换一份候选（选文件夹时的自动回填也用同一套规则）；整个仓库一个 `.md` 都没有时直接报「仓库里没有可核验的 Markdown 文档」，不生成空报告。文档不足 500 字时不显示覆盖度（密度没意义）。

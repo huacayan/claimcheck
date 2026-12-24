@@ -153,7 +153,7 @@ erDiagram
 | `project_id` | BIGINT PK AUTO_INCREMENT | 是 | 主键 |
 | `name` | VARCHAR(64) | 是 | 项目展示名 |
 | `repo_path` | VARCHAR(512) | 是 | 被核验仓库的本地绝对路径（只读访问） |
-| `doc_path` | VARCHAR(255) | 是 | 文档相对路径，默认 `README.md` |
+| `doc_path` | VARCHAR(512) | 是 | 文档相对路径（多文档时逗号分隔），默认 `README.md` |
 | `db_url` | VARCHAR(512) | 否 | 可选：被核验项目 MySQL 连接（核对「N 条记录」类声明时用） |
 | `db_user` | VARCHAR(64) | 否 | 可选 |
 | `db_password` | VARCHAR(128) | 否 | 可选；接口返回时置空，编辑时留空表示沿用旧密码 |
@@ -167,7 +167,7 @@ erDiagram
 |---|---|---|---|
 | `run_id` | BIGINT PK AUTO_INCREMENT | 是 | 主键 |
 | `project_id` | BIGINT FK → project | 是 | 所属项目，级联删 |
-| `doc_path` | VARCHAR(255) | 是 | 本次核验的文档相对路径 |
+| `doc_path` | VARCHAR(1024) | 是 | 本次核验的文档（多文档时是逗号分隔的列表） |
 | `doc_sha256` | CHAR(64) | 否 | 文档内容 SHA-256，用来判断文档变没变 |
 | `doc_chars` | INT | 是 | 正文字符数，默认 0 |
 | `total` | INT | 是 | 声明总数，默认 0 |
@@ -187,6 +187,7 @@ erDiagram
 | `rule_id` | VARCHAR(32) | 是 | `FILE` / `JAR_COUNT` / `TABLE_COUNT` / `ENDPOINT_COUNT` / `DATA_COUNT` / `NPM_SCRIPT` / `ROLE` / `TECH` |
 | `claim_text` | VARCHAR(600) | 是 | 声明所在原文行（截到 400 字符） |
 | `doc_line` | INT | 否 | 文档原始行号（从 1 开始） |
+| `doc_path` | VARCHAR(255) | 否 | 这条声明来自哪份文档（多文档核验时用；内置检查为 NULL） |
 | `expected` | VARCHAR(255) | 否 | 文档声称的值（如 `607`、`reset-db.bat`、`vue`） |
 | `actual` | VARCHAR(255) | 否 | 探针查到的实际值（如 `69 个`、`存在`、`^3.5.13`） |
 | `verdict` | VARCHAR(16) | 是 | `CONFIRMED` 证实 / `REFUTED` 证伪 / `UNSURE` 存疑 |
@@ -254,6 +255,7 @@ erDiagram
 | GET | `/runs/{id}/export?format=json\|html` | 导出整份报告（JSON 给机器读、自包含 HTML 给人看）；带 Content-Disposition 直接下载 | 路径参数 `id`，`format` |
 | POST | `/runs/{id}/baseline` | 设为项目基线 | 路径参数 `id` |
 | POST | `/claims/{id}/adjudicate` | 人工裁决 | `{decision: FIX_DOC\|FIX_CODE\|ACCEPT\|CONFIRM, note?}` |
+| DELETE | `/claims/{claimId}/adjudications/{adjId}` | 撤销一条人工裁决（退错 / 改主意） | 路径参数 |
 | POST | `/fs/pick` | 弹 Windows 文件夹选择框（进程内 JNA+COM）；取消时 `path=null` | `{initialPath?}` |
 | GET | `/fs/inspect?path=` | 只读识别：项目名、文档路径、数据库连接、技术栈提示 | 查询参数 `path` |
 | GET | `/fs/dirs?path=` | 网页内目录浏览（选择框失败的备选） | 查询参数 `path`，空则列磁盘根 |

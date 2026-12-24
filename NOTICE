@@ -1,0 +1,17 @@
+ClaimCheck
+Copyright (c) 2026 许松铭 (xysymt)
+
+本项目以 MIT 许可发布，详见 LICENSE 文件。
+
+第三方内容
+----------
+
+1. 密钥扫描规则表：backend/src/main/resources/secret/gitleaks.toml
+   取自已采用 MIT 许可的 gitleaks 项目默认配置（config/gitleaks.toml）：
+     https://github.com/gitleaks/gitleaks
+     Copyright (c) 2019 Zachary Rice
+   ClaimCheck 在加载时对 RE2 正则做了少量转写（命名组语法、POSIX 字符类、字面量花括号），
+   判定顺序按 gitleaks 语义实现（正则 → 捕获组 → Shannon 熵阈值 → allowlist → gitleaks:allow）。
+
+2. 其余依赖（Maven / npm，均为各自的开源许可）：
+   Jakarta Servlet API、mysql-connector-j、Gson、JNA；Vue 3、Element Plus、ECharts、Vite、Axios。

@@ -67,7 +67,7 @@ MVP 阶段按**单用户本机工具**实现，不做登录与权限；操作者
 | 编号 | 模块名 | 功能描述 | 优先级 |
 |---|---|---|---|
 | F1 | 项目登记与声明核验 | 登记本地仓库路径与文档路径（可用「选择文件夹…」调系统文件夹选框，失败退回网页目录浏览，可选配数据库连接）；点「运行核验」后从文档抽取 8 类可验证声明与 TREE / CONFLICT / GITIGNORE 专项声明，另加一条内置的密钥扫描（SECRET_SCAN），逐条执行确定性探针，把结论与证据写入数据库 | P0 |
-| F2 | 核验报告、裁决与导出 | 报告页展示三态统计、环形图与声明卡片（原文、声称值、实查值、证据、行号），支持按结论/规则筛选与搜索；每条声明可记一条裁决：改文档 / 补代码 / 接受现状 / 确认为真，可附备注，追加留痕；可导出修复清单 Markdown 与整份报告（HTML / JSON） | P0 |
+| F2 | 核验报告、裁决与导出 | 报告页展示三态统计、环形图与声明卡片（原文、声称值、实查值、证据、行号），支持按结论/规则筛选与搜索；每条声明可记一条裁决：改文档 / 补代码 / 接受现状 / 确认为真，可附备注，追加留痕（可撤销误操作）；可导出修复清单 Markdown 与整份报告（HTML / JSON，含基线对比） | P0 |
 | F3 | 基线对比与修复清单 | 把某次核验设为项目基线；修改文档或代码后重新核验，自动与基线对齐，列出新增、消失、结论变化的声明 | P0 |
 
 非功能要求：探针只做事实查询、不调用大模型、不执行被核验项目代码（确定性）；每条结论带 `file` 或 `probe` 类型证据，`file` 必须给出仓库内相对路径与行号（可追溯）；数据库配置只存本机、接口返回时清空密码（安全）；后端一个 war、依赖仅 4 个 jar，前端静态文件同上下文单端口部署（易部署）。
@@ -175,7 +175,7 @@ flowchart TB
 | `project_id` | BIGINT PK AUTO_INCREMENT | 是 | 主键 |
 | `name` | VARCHAR(64) | 是 | 项目展示名 |
 | `repo_path` | VARCHAR(512) | 是 | 被核验仓库的本地绝对路径（只读访问） |
-| `doc_path` | VARCHAR(255) | 是 | 文档相对路径，默认 `README.md` |
+| `doc_path` | VARCHAR(512) | 是 | 文档相对路径（多文档时逗号分隔），默认 `README.md` |
 | `db_url` | VARCHAR(512) | 否 | 可选：被核验项目 MySQL 连接（核对「N 条记录」类声明时用） |
 | `db_user` | VARCHAR(64) | 否 | 可选 |
 | `db_password` | VARCHAR(128) | 否 | 可选；接口返回时置空，编辑时留空表示沿用旧密码 |
@@ -189,7 +189,7 @@ flowchart TB
 |---|---|---|---|
 | `run_id` | BIGINT PK AUTO_INCREMENT | 是 | 主键 |
 | `project_id` | BIGINT FK → project | 是 | 所属项目，级联删 |
-| `doc_path` | VARCHAR(255) | 是 | 本次核验的文档相对路径 |
+| `doc_path` | VARCHAR(1024) | 是 | 本次核验的文档（多文档时是逗号分隔的列表） |
 | `doc_sha256` | CHAR(64) | 否 | 文档内容 SHA-256，用来判断文档变没变 |
 | `doc_chars` | INT | 是 | 正文字符数，默认 0 |
 | `total` | INT | 是 | 声明总数，默认 0 |
@@ -209,6 +209,7 @@ flowchart TB
 | `rule_id` | VARCHAR(32) | 是 | `FILE` / `JAR_COUNT` / `TABLE_COUNT` / `ENDPOINT_COUNT` / `DATA_COUNT` / `NPM_SCRIPT` / `ROLE` / `TECH` / `TREE` / `CONFLICT` / `GITIGNORE` |
 | `claim_text` | VARCHAR(600) | 是 | 声明所在原文行（截到 400 字符） |
 | `doc_line` | INT | 否 | 文档原始行号（从 1 开始） |
+| `doc_path` | VARCHAR(255) | 否 | 这条声明来自哪份文档（多文档核验时用；内置检查为 NULL） |
 | `expected` | VARCHAR(255) | 否 | 文档声称的值 |
 | `actual` | VARCHAR(255) | 否 | 探针查到的实际值 |
 | `verdict` | VARCHAR(16) | 是 | `CONFIRMED` 证实 / `REFUTED` 证伪 / `UNSURE` 存疑 |
@@ -254,10 +255,11 @@ erDiagram
 | GET | `/runs?projectId=` | 该项目最近 50 次运行 | 查询参数 `projectId` |
 | GET | `/runs/{id}` | 报告详情：`{run, claims}`（claims 含 `evidence` 与 `adjudications`） | 路径参数 `id` |
 | GET | `/runs/{id}/compare` | 与项目基线对比，返回 `{added, removed, changed, status}` | 路径参数 `id` |
-| GET | `/runs/{id}/export` | 导出整份报告（`format=json` 给机器读，其余给自包含 HTML），带 `Content-Disposition` | 路径参数 `id`、`format` |
+| GET | `/runs/{id}/export` | 导出整份报告（`format=json` 给机器读，其余给自包含 HTML，含基线对比），带 `Content-Disposition` | 路径参数 `id`、`format` |
 | POST | `/runs/{id}/baseline` | 设为项目基线 | 路径参数 `id` |
 | DELETE | `/runs/{id}` | 删除运行（若是基线同时清空基线） | 路径参数 `id` |
 | POST | `/claims/{id}/adjudicate` | 人工裁决 | `{decision: FIX_DOC\|FIX_CODE\|ACCEPT\|CONFIRM, note?}` |
+| DELETE | `/claims/{claimId}/adjudications/{adjId}` | 撤销一条人工裁决（退错 / 改主意） | 路径参数 |
 | POST | `/fs/pick` | 弹 Windows 文件夹选择框（进程内 JNA+COM）；取消时 `path=null`，成功附带 `repo` 自动识别 | `{initialPath?}` |
 | GET | `/fs/inspect?path=` | 只读识别：项目名、文档路径、数据库连接、技术栈提示 | 查询参数 `path` |
 | GET | `/fs/dirs?path=` | 网页内目录浏览（选择框失败时的备选） | 查询参数 `path` |

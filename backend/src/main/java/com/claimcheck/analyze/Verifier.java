@@ -91,6 +91,9 @@ public final class Verifier {
             c.ruleId = d.ruleId;
             c.claimText = d.claimText;
             c.docLine = d.docLine;
+            c.docPath = multi
+                    ? d.claimKey.substring(0, d.claimKey.indexOf('#'))
+                    : present.get(0);
             c.expected = d.expected;
             c.actual = r.actual;
             c.verdict = r.verdict;
@@ -109,6 +112,7 @@ public final class Verifier {
         sc.ruleId = "SECRET_SCAN";
         sc.claimText = "（内置检查）仓库里没有疑似密钥 / 凭据泄漏";
         sc.docLine = null;
+        sc.docPath = null;
         sc.expected = "0 处";
         sc.actual = sec.actual;
         sc.verdict = sec.verdict;
@@ -142,9 +146,11 @@ public final class Verifier {
                     .ev("probe", null, null, null,
                             "按常见密钥前缀（sk- / AKIA / ghp_ / xoxb- / AIza 等）与凭据赋值模式扫了一遍文本文件，没有命中");
         }
-        ProbeResult r = ProbeResult.refuted(hits.size() + " 处");
+        String actual = hits.size() + " 处" + (hits.size() >= SecretScanner.MAX_HITS ? "（只列前 " + SecretScanner.MAX_HITS + " 处，可能已截断）" : "");
+        ProbeResult r = ProbeResult.refuted(actual);
         r.ev("probe", null, null, null,
-                "发现疑似密钥 / 凭据（片段已打码，只留前 4 后 4）：共 " + hits.size() + " 处");
+                "发现疑似密钥 / 凭据（片段已打码，只留前 4 后 4）：共 " + hits.size() + " 处"
+                        + (hits.size() >= SecretScanner.MAX_HITS ? "（已达上限，可能还有更多）" : ""));
         for (SecretScanner.Hit h : hits) {
             r.ev("file", h.file, h.line, h.excerpt, h.kind);
         }

@@ -30,6 +30,7 @@ public class ClaimDao {
         c.claimText = rs.getString("claim_text");
         int line = rs.getInt("doc_line");
         c.docLine = rs.wasNull() ? null : line;
+        try { c.docPath = rs.getString("doc_path"); } catch (Exception ignored) { }   // 旧库没这列也能读
         c.expected = rs.getString("expected");
         c.actual = rs.getString("actual");
         c.verdict = rs.getString("verdict");
@@ -44,7 +45,7 @@ public class ClaimDao {
     }
 
     public long insert(Claim c) throws SQLException {
-        String sql = "INSERT INTO claim(run_id, claim_key, rule_id, claim_text, doc_line, expected, actual, verdict, evidence_json) VALUES(?,?,?,?,?,?,?,?,?)";
+        String sql = "INSERT INTO claim(run_id, claim_key, rule_id, claim_text, doc_line, doc_path, expected, actual, verdict, evidence_json) VALUES(?,?,?,?,?,?,?,?,?,?)";
         try (Connection conn = DbUtil.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setLong(1, c.runId);
@@ -53,10 +54,11 @@ public class ClaimDao {
             ps.setString(4, c.claimText);
             if (c.docLine == null) ps.setNull(5, java.sql.Types.INTEGER);
             else ps.setInt(5, c.docLine);
-            ps.setString(6, c.expected);
-            ps.setString(7, c.actual);
-            ps.setString(8, c.verdict);
-            ps.setString(9, c.evidenceJson);
+            ps.setString(6, c.docPath);
+            ps.setString(7, c.expected);
+            ps.setString(8, c.actual);
+            ps.setString(9, c.verdict);
+            ps.setString(10, c.evidenceJson);
             ps.executeUpdate();
             try (ResultSet k = ps.getGeneratedKeys()) {
                 k.next();
@@ -128,6 +130,17 @@ public class ClaimDao {
                 a.adjId = k.getLong(1);
             }
             return a;
+        }
+    }
+
+    /** 删除一条人工裁决（退错/改主意）；只能删属于该声明的裁决，返回是否真的删掉了 */
+    public boolean deleteAdjudication(long claimId, long adjId) throws SQLException {
+        String sql = "DELETE FROM adjudication WHERE adj_id = ? AND claim_id = ?";
+        try (Connection c = DbUtil.getConnection();
+             PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setLong(1, adjId);
+            ps.setLong(2, claimId);
+            return ps.executeUpdate() > 0;
         }
     }
 

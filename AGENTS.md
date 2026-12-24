@@ -78,7 +78,7 @@ stop.bat         # 停止 Tomcat
 - **数量与版本口径**：数量类支持阿拉伯/中文数字（二~九十九，单独“一”不抽）、约数（±20%）、区间、≥/≤，规范成 `NumSpec` 文本（`607`、`约 20`、`5~6`、`≥ 20`、`≤ 20`）；`JAR_COUNT` 同句带体积时写成 `607 / 23MB` 并容差 10%；`TECH` 带主版本（`vue 3`、`servlet 6`、`mysql 8`）时与依赖实际主版本比对，不等判证伪。
 - **引用与豁免不算声明**：引号（「」『』“”）内是引用/举例不抽；`<!-- claimcheck:ignore-start/end -->` 之间、带 `claimcheck:ignore-line` 的行不抽；`.gitignore` 忽略的文件找不到判 `UNSURE`（本地/生成文件本就不入库）。
 - **探针必须是确定性的**（Probes）：文件遍历只读、跳过 node_modules/target/dist/samples 等；不执行被核验项目的代码；数据库只执行 `SHOW TABLES` 与 `SELECT COUNT(*)`。
-- **接口数口径**：先看 `docs/openapi.yaml` 类规格；没有规格时只数路由级注解（`@GetMapping/@PostMapping/@RequestMapping`，支持数组/常量）；`@WebServlet` 与 web.xml `url-pattern` 是 servlet 级，不当接口数（只写进存疑证据）。本仓库自己的「18 个接口」靠 `docs/openapi.yaml` 证实。
+- **接口数口径**：先看 `docs/openapi.yaml` 类规格；没有规格时只数路由级注解（`@GetMapping/@PostMapping/@RequestMapping`，支持数组/常量）；`@WebServlet` 与 web.xml `url-pattern` 是 servlet 级，不当接口数（只写进存疑证据）。本仓库自己的「19 个接口」靠 `docs/openapi.yaml` 证实。
 - **词表可配置**：`ClaimExtractor` 用的 TECH 正则、DATA_COUNT 名词、roleHints/roleStop/roleSuffixes、externalFiles、ignoreExts 都在 `resources/rules/vocab.json`（`RuleVocab` 加载）；新增词条改 JSON，不改 Java。导出接口 `GET /api/runs/{id}/export?format=json|html` 走 `ReportExporter`，返回文件而非 `{code,msg,data}`。
 - **TREE 缩进栈**：父节点按「最近一个缩进更小的条目」定，不限 4 列；`CONFLICT` 不把「有 N 条…」这类实例描述当总量声明。
 - **GITIGNORE 口径**：只比对 `.gitignore` 规则（`!` 反选、顺序生效；裸文件名会按后缀/最后一段匹配），不读文件内容、不做密钥内容扫描；`GITIGNORE:secrets` 只按文件名（`.env` / `id_rsa` / `*.pem` / `*.key` / `.npmrc` 等）判，`.example` / `.sample` / `.template` 不算。

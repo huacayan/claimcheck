@@ -44,4 +44,24 @@ public class ClaimServlet extends HttpServlet {
             ProjectServlet.handle(resp, e);
         }
     }
+
+    /** 删除一条人工裁决（退错/改主意）：DELETE /api/claims/{claimId}/adjudications/{adjId} */
+    @Override
+    protected void doDelete(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        try {
+            String[] seg = WebUtil.segments(req);
+            if (seg.length == 3 && "adjudications".equals(seg[1])) {
+                long claimId = WebUtil.parseId(seg[0], "声明 ID");
+                long adjId = WebUtil.parseId(seg[2], "裁决 ID");
+                if (!claimDao.deleteAdjudication(claimId, adjId)) {
+                    throw new BizException(404, "裁决记录不存在");
+                }
+                WebUtil.ok(resp, null);
+                return;
+            }
+            throw new BizException(404, "接口不存在");
+        } catch (Exception e) {
+            ProjectServlet.handle(resp, e);
+        }
+    }
 }

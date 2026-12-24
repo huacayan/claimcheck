@@ -109,7 +109,8 @@ public class RunServlet extends HttpServlet {
         List<Claim> claims = claimDao.listByRun(runId);
         String fmt = req.getParameter("format");
         boolean json = fmt != null && "json".equalsIgnoreCase(fmt);
-        String body = json ? ReportExporter.toJson(run, p, claims) : ReportExporter.toHtml(run, p, claims);
+        Map<String, Object> cmp = compare(runId);
+        String body = json ? ReportExporter.toJson(run, p, claims, cmp) : ReportExporter.toHtml(run, p, claims, cmp);
         resp.setCharacterEncoding("UTF-8");
         resp.setContentType(json ? "application/json;charset=UTF-8" : "text/html;charset=UTF-8");
         String name = "claimcheck-run" + runId + (json ? ".json" : ".html");

@@ -27,6 +27,10 @@ public final class ReportExporter {
     // ------------------------------------------------------------------ JSON
 
     public static String toJson(CheckRun run, Project project, List<Claim> claims) {
+        return toJson(run, project, claims, null);
+    }
+
+    public static String toJson(CheckRun run, Project project, List<Claim> claims, Map<String, Object> compare) {
         JsonObject root = new JsonObject();
         root.addProperty("tool", "ClaimCheck");
         root.addProperty("exportedAt", LocalDateTime.now().format(TS));
@@ -54,12 +58,17 @@ public final class ReportExporter {
             root.add("project", p);
         }
         root.add("claims", PRETTY.toJsonTree(claims));
+        if (compare != null) root.add("compare", PRETTY.toJsonTree(compare));
         return PRETTY.toJson(root);
     }
 
     // ------------------------------------------------------------------ HTML
 
     public static String toHtml(CheckRun run, Project project, List<Claim> claims) {
+        return toHtml(run, project, claims, null);
+    }
+
+    public static String toHtml(CheckRun run, Project project, List<Claim> claims, Map<String, Object> compare) {
         String title = "ClaimCheck 报告 · " + esc(run.projectName == null ? ("#" + run.projectId) : run.projectName) + " #" + run.runId;
         StringBuilder sb = new StringBuilder(16_000);
         sb.append("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">");
@@ -87,6 +96,8 @@ public final class ReportExporter {
         stat(sb, "amber", run.unsure, "存疑");
         sb.append("</section>");
 
+        appendDiff(sb, compare);
+
         // 按结论分组：证伪 → 存疑 → 证实
         List<Claim> ordered = new ArrayList<>();
         for (String v : new String[]{ProbeResult.REFUTED, ProbeResult.UNSURE, ProbeResult.CONFIRMED}) {
@@ -104,6 +115,39 @@ public final class ReportExporter {
         return sb.toString();
     }
 
+    /** 基线对比段（status=OK 时才写）：新增 / 消失 / 结论变化 */
+    @SuppressWarnings("unchecked")
+    private static void appendDiff(StringBuilder sb, Map<String, Object> compare) {
+        if (compare == null || !"OK".equals(compare.get("status"))) return;
+        List<Map<String, Object>> added = (List<Map<String, Object>>) compare.getOrDefault("added", List.of());
+        List<Map<String, Object>> removed = (List<Map<String, Object>>) compare.getOrDefault("removed", List.of());
+        List<Map<String, Object>> changed = (List<Map<String, Object>>) compare.getOrDefault("changed", List.of());
+        sb.append("<section class=\"diff\"><h2>相对基线 #").append(esc(compare.get("baselineRunId"))).append("</h2>");
+        sb.append("<div class=\"meta\"><span class=\"chip\">新增 ").append(added.size()).append("</span> ")
+                .append("<span class=\"chip\">消失 ").append(removed.size()).append("</span> ")
+                .append("<span class=\"chip\">结论变化 ").append(changed.size()).append("</span></div>");
+        if (added.isEmpty() && removed.isEmpty() && changed.isEmpty()) {
+            sb.append("<p class=\"meta\">与基线完全一致。</p></section>");
+            return;
+        }
+        sb.append("<ul class=\"dlist\">");
+        for (Map<String, Object> it : added) sb.append("<li><span class=\"chip green\">新增</span> ").append(diffItem(it)).append("</li>");
+        for (Map<String, Object> it : removed) sb.append("<li><span class=\"chip\">消失</span> ").append(diffItem(it)).append("</li>");
+        for (Map<String, Object> it : changed) {
+            sb.append("<li><span class=\"chip amber\">变化</span> ").append(esc(it.get("ruleId"))).append(" <span class=\"mono\">").append(esc(it.get("claimKey"))).append("</span> ")
+                    .append(esc(it.get("fromExpected"))).append(" → ").append(esc(it.get("toExpected")))
+                    .append("（").append(esc(verdictCn(String.valueOf(it.get("fromVerdict"))))).append(" → ")
+                    .append(esc(verdictCn(String.valueOf(it.get("toVerdict"))))).append("）</li>");
+        }
+        sb.append("</ul></section>");
+    }
+
+    private static String diffItem(Map<String, Object> it) {
+        return esc(it.get("ruleId")) + " <span class=\"mono\">" + esc(it.get("claimKey")) + "</span> "
+                + "<span class=\"badge v-" + String.valueOf(it.get("verdict")).toLowerCase() + "\">" + esc(verdictCn(String.valueOf(it.get("verdict")))) + "</span> "
+                + "声称 " + esc(it.get("expected")) + " / 实查 " + esc(it.get("actual"));
+    }
+
     private static void stat(StringBuilder sb, String cls, int n, String label) {
         sb.append("<div class=\"stat ").append(cls).append("\"><div class=\"n\">").append(n)
                 .append("</div><div class=\"l\">").append(label).append("</div></div>");
@@ -115,7 +159,7 @@ public final class ReportExporter {
         sb.append("<article class=\"claim vc-").append(v).append("\">");
         sb.append("<div class=\"chead\"><span class=\"badge v-").append(v).append("\">").append(esc(verdictCn(c.verdict))).append("</span>");
         sb.append("<span class=\"rule\">").append(esc(c.ruleId)).append("</span>");
-        if (c.docLine != null) sb.append("<span class=\"line\">第 ").append(c.docLine).append(" 行</span>");
+        if (c.docLine != null) sb.append("<span class=\"line\">").append(esc(c.docPath == null ? "" : c.docPath + ":")).append("第 ").append(c.docLine).append(" 行</span>");
         sb.append("<span class=\"key mono\">").append(esc(c.claimKey)).append("</span></div>");
         if (c.claimText != null) sb.append("<pre class=\"text\">").append(esc(c.claimText)).append("</pre>");
         sb.append("<div class=\"kv\"><span>文档声称</span><b>").append(esc(c.expected)).append("</b>");
@@ -183,6 +227,11 @@ public final class ReportExporter {
             + ".meta{color:#64748b;font-size:12px;margin-bottom:2px}"
             + ".mono{font-family:Consolas,'Cascadia Mono',monospace;font-size:12px}"
             + ".chip{display:inline-block;padding:1px 8px;border-radius:999px;background:#e2e8f0;font-size:12px}"
+            + ".chip.green{background:#dcfce7;color:#15803d}.chip.amber{background:#fef3c7;color:#b45309}"
+            + ".diff{background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:10px 14px;margin-bottom:14px}"
+            + ".diff h2{margin:0 0 6px;font-size:15px}"
+            + ".dlist{margin:6px 0 0;padding-left:18px;font-size:12px;color:#334155}"
+            + ".dlist li{margin-bottom:3px}"
             + ".chip.blue{background:#dbeafe;color:#1d4ed8}"
             + ".stats{display:flex;gap:12px;margin:18px auto 20px}"
             + ".stat{flex:1;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px}"

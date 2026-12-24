@@ -26,4 +26,4 @@
 - 演示仓库：`samples/demo-repo`（故意写错的小仓库，37 条声明：证实 28 / 证伪 8 / 存疑 1）。
 - 导入演示项目：执行 `sql/demo-data.sql`（先改里面的 `@repo`），项目页会出现 `demo-repo（演示）`。
 - 本工具也能核自己：登记仓库根目录 + `README.md`，71 条声明（70 证实 / 0 证伪 / 1 存疑），
-  其中「18 个接口」由 `docs/openapi.yaml` 证实，「db.properties 已被 .gitignore 忽略」由 GITIGNORE 探针证实。
+  其中「19 个接口」由 `docs/openapi.yaml` 证实，「db.properties 已被 .gitignore 忽略」由 GITIGNORE 探针证实。

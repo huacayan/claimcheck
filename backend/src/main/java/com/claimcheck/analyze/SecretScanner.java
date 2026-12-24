@@ -36,7 +36,7 @@ public final class SecretScanner {
         }
     }
 
-    private static final int MAX_HITS = 20;
+    static final int MAX_HITS = 20;
     private static final int MAX_CHARS_PER_FILE = 400_000;
 
     /** 不扫的二进制 / 压缩 / 字体 / 媒体扩展名 */
