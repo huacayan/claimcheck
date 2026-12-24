@@ -85,8 +85,43 @@ public final class Verifier {
             else if (ProbeResult.REFUTED.equals(r.verdict)) refuted++;
             else unsure++;
         }
-        runDao.finish(runId, drafts.size(), confirmed, refuted, unsure, (int) (System.currentTimeMillis() - t0));
+
+        // 内置检查（不依赖文档声明）：仓库里的疑似密钥 / 凭据（只看常见前缀与赋值模式，片段打码）
+        ProbeResult sec = secretScan(ctx);
+        Claim sc = new Claim();
+        sc.runId = runId;
+        sc.claimKey = "SECRET_SCAN:repo";
+        sc.ruleId = "SECRET_SCAN";
+        sc.claimText = "（内置检查）仓库里没有疑似密钥 / 凭据泄漏";
+        sc.docLine = null;
+        sc.expected = "0 处";
+        sc.actual = sec.actual;
+        sc.verdict = sec.verdict;
+        sc.evidenceJson = JsonUtil.GSON.toJson(sec.evidence);
+        claimDao.insert(sc);
+        if (ProbeResult.CONFIRMED.equals(sec.verdict)) confirmed++;
+        else if (ProbeResult.REFUTED.equals(sec.verdict)) refuted++;
+        int total = drafts.size() + 1;
+
+        runDao.finish(runId, total, confirmed, refuted, unsure, (int) (System.currentTimeMillis() - t0));
         return runDao.find(runId);
+    }
+
+    /** 密钥内容扫描：命中即证伪并附打码后的 文件:行号 证据 */
+    private static ProbeResult secretScan(RepoContext ctx) {
+        List<SecretScanner.Hit> hits = SecretScanner.scan(ctx);
+        if (hits.isEmpty()) {
+            return ProbeResult.confirmed("未发现")
+                    .ev("probe", null, null, null,
+                            "按常见密钥前缀（sk- / AKIA / ghp_ / xoxb- / AIza 等）与凭据赋值模式扫了一遍文本文件，没有命中");
+        }
+        ProbeResult r = ProbeResult.refuted(hits.size() + " 处");
+        r.ev("probe", null, null, null,
+                "发现疑似密钥 / 凭据（片段已打码，只留前 4 后 4）：共 " + hits.size() + " 处");
+        for (SecretScanner.Hit h : hits) {
+            r.ev("file", h.file, h.line, h.excerpt, h.kind);
+        }
+        return r;
     }
 
     private static String sha256(String s) throws Exception {

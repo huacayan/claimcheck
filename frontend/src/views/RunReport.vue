@@ -136,7 +136,7 @@
         <div class="claim-head">
           <span class="rule-tag">{{ ruleLabel(c.ruleId) }}</span>
           <span class="claim-verdict" :class="'v-' + c.verdict.toLowerCase()">{{ verdictLabel(c.verdict) }}</span>
-          <span class="claim-line">第 {{ c.docLine }} 行</span>
+          <span class="claim-line" v-if="c.docLine">第 {{ c.docLine }} 行</span>
           <span class="claim-key mono">{{ c.claimKey }}</span>
           <span class="spacer"></span>
           <el-button size="small" @click="openAdjudicate(c)">{{ c.adjudications && c.adjudications.length ? '再次裁决' : '裁决' }}</el-button>
@@ -256,7 +256,8 @@ const RULE_LABEL: Record<string, string> = {
   TECH: '技术依赖',
   TREE: '目录树项',
   CONFLICT: '文档内矛盾',
-  GITIGNORE: '忽略规则'
+  GITIGNORE: '忽略规则',
+  SECRET_SCAN: '密钥扫描'
 }
 const VERDICT_LABEL: Record<string, string> = { CONFIRMED: '证实', REFUTED: '证伪', UNSURE: '存疑' }
 const DECISION_LABEL: Record<string, string> = { FIX_DOC: '改文档', FIX_CODE: '补代码', ACCEPT: '接受现状', CONFIRM: '确认为真' }

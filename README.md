@@ -9,7 +9,7 @@
 
 ## 一、它解决什么
 
-工程文档（README、AGENTS.md、论文稿）里的声明是自然语言，没人逐条核对。ClaimCheck 处理 8 类能被机器验证的声明，外加三项专项检查（目录树 TREE、文档内矛盾 CONFLICT、忽略规则 GITIGNORE）：
+工程文档（README、AGENTS.md、论文稿）里的声明是自然语言，没人逐条核对。ClaimCheck 处理 8 类能被机器验证的声明，外加三项专项检查（目录树 TREE、文档内矛盾 CONFLICT、忽略规则 GITIGNORE）与一项内置密钥扫描（SECRET_SCAN，不看文档声明，每次都跑）：
 
 <!-- claimcheck:ignore-start 本表是规则说明，示例文字不是对本仓库的声明 -->
 | 规则 | 文档里长什么样 | 数据源 |
@@ -25,15 +25,16 @@
 | TREE | 目录树代码块里的 `├──` / `└──` 条目 | 按缩进还原完整相对路径，比对文件系统（文件/目录是否存在） |
 | CONFLICT | 同一 `claim_key` 在文档里出现两个不一致的声称值 | 不需要仓库：判存疑（无法判断哪处为准，交人工裁决） |
 | GITIGNORE | 「`db.properties` 已被 `.gitignore` 忽略」「密钥不入库」 | 读 `.gitignore` 看规则是否真的能覆盖；「密钥不入库」则扫工作区里的 `.env` `*.pem` `id_rsa` 这类文件，看是否都被盖住 |
+| SECRET_SCAN | （内置检查，不依赖文档声明） | 扫文本文件里的疑似密钥：常见前缀（`sk-` `AKIA` `ghp_` `xoxb-` `AIza` `sk_live_`）+ `password=` `api_key=` 这类赋值；命中片段打码后才写进证据 |
 <!-- claimcheck:ignore-end -->
 
 每个规则配一个**确定性探针**，每条结论都带证据（仓库内相对路径、行号、实际值）；**拿不到证据就写存疑，不猜、不编**。
 
 数量类的写法也能读：「约 20 个」「近 30 张」「超过 40 条」「5~6 张」「六张表」都能抽出来，按区间判定；`JAR_COUNT` 带上体积时（「607 个 jar / 23MB」）连体积一起比（容差 10%）；`TECH` 带主版本时（Vue 3、Servlet 6）会拿依赖的实际主版本比，不等就证伪。
 
-一次实测（一份 2 万字的真实项目 README）：**77 条声明，证实 72 / 证伪 3 / 存疑 2，用时约 1 秒**（2026-12-23 复测）。证伪里包括数量对不上（文档写「`lib/` 有 607 个 jar」，实际数到 68 个 / 21.4MB）、目录树里列的「frontend/src/store/」不存在、一条「client.mjs」实为 node_modules 内文件（已知误报）；存疑的是「45 个接口」（项目用「web.xml」+ 自写分发，数不到路由级注解）与 1 条文档内矛盾（同一文档里两处接口数写法不符）。
+一次实测（一份 2 万字的真实项目 README）：**78 条声明，证实 73 / 证伪 3 / 存疑 2，用时约 1 秒**（2026-12-23 复测）。证伪里包括数量对不上（文档写「`lib/` 有 607 个 jar」，实际数到 68 个 / 21.4MB）、目录树里列的「frontend/src/store/」不存在、一条「client.mjs」实为 node_modules 内文件（已知误报）；存疑的是「45 个接口」（项目用「web.xml」+ 自写分发，数不到路由级注解）与 1 条文档内矛盾（同一文档里两处接口数写法不符）。
 
-仓库自带的 `samples/demo-repo` 是一份故意写错的小仓库（不参与本仓库自检扫描），登记后一次可得 **36 条，证实 27 / 证伪 8 / 存疑 1**，用来对照看三种结论。
+仓库自带的 `samples/demo-repo` 是一份故意写错的小仓库（不参与本仓库自检扫描），登记后一次可得 **37 条，证实 28 / 证伪 8 / 存疑 1**，用来对照看三种结论。
 
 ## 二、功能
 
@@ -64,7 +65,7 @@ claimcheck/
 │   │   ├── analyze/               ClaimExtractor（抽 8 类声明 + TREE/CONFLICT/GITIGNORE）/ Probes（确定性探针）
 │   │   │                          / NumSpec（数量规格）/ RepoContext（仓库文件遍历）/ RepoInspector（自动识别）/ Verifier（一次核验）
 │   │   └── servlet/               Ping / Project / Run / Claim / Stats / Fs
-│   └── src/test/java/             45 个 JUnit 5 用例（NumSpec / ClaimExtractor / Probes / demo-repo 回归夹具）
+│   └── src/test/java/             50 个 JUnit 5 用例（NumSpec / ClaimExtractor / Probes / demo-repo 回归夹具）
 ├── frontend/                      Vue 3 + Vite + Element Plus + ECharts
 │   └── src/  api/ router/ views/（Projects.vue、RunReport.vue）
 ├── sql/schema.sql                 4 张表：project / check_run / claim / adjudication
@@ -169,7 +170,7 @@ npm run build          # → dist/
 
 ### 9. 演示数据与自带样例
 
-- `samples/demo-repo` 是一份故意写错的最小仓库（不参与本仓库自检扫描）：实际「3 张表」却写「4 张表」、缺「docs/api.md」与「reset-db.bat」、只有 `@WebServlet` 所以「4 个接口」存疑、还声称本地配置文件已被忽略但规则里只有 `*.log`。新建项目选这个目录点运行核验，能看到 36 条声明、证实 27 / 证伪 8 / 存疑 1。
+- `samples/demo-repo` 是一份故意写错的最小仓库（不参与本仓库自检扫描）：实际「3 张表」却写「4 张表」、缺「docs/api.md」与「reset-db.bat」、只有 `@WebServlet` 所以「4 个接口」存疑、还声称本地配置文件已被忽略但规则里只有 `*.log`。新建项目选这个目录点运行核验，能看到 37 条声明、证实 28 / 证伪 8 / 存疑 1。
 - `samples/plain-readme` 是反面的例子：只有 1 条可核验声明（`Vue 3`）/ 1288 字 = 0.8 条/千字，报告页会亮红色「低覆盖」警告（可核验声明很少，没有证伪不代表文档没问题）。
 - 想要现成的项目记录，就把 `sql/demo-data.sql` 里的 `@repo` 改成你本机仓库绝对路径后执行（导入后项目页多出 `demo-repo（演示）`）。
 
@@ -177,10 +178,10 @@ npm run build          # → dist/
 
 ```bash
 cd backend
-mvn test            # 45 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / demo-repo 回归夹具
+mvn test            # 50 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / demo-repo 回归夹具
 ```
 
-测试不连数据库、不启 Tomcat，全在内存/临时目录里跑；`DemoRepoSampleTest` 把 `samples/demo-repo` 的三态分布（36/27/8/1）钉死，改了抽取或探针而结果跑偏会第一个报警。
+测试不连数据库、不启 Tomcat，全在内存/临时目录里跑；`DemoRepoSampleTest` 把 `samples/demo-repo` 的三态分布（37/28/8/1）钉死，改了抽取或探针而结果跑偏会第一个报警。
 
 `.github/workflows/ci.yml`：push / PR 时自动跑 `mvn test` → `mvn package`（上传 war 产物）与前端 `npm ci` → `npm run build`（上传 dist 产物）。
 
@@ -229,6 +230,7 @@ mvn test            # 45 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / 
 - `TREE` 按代码块里 `├──` / `└──` 的缩进栈（任意缩进宽度，不限 4 列）还原完整相对路径；首行目录名若与仓库根同名则当项目根忽略，不同名（如 `src/`）当树根前缀。
 - `CONFLICT` 只在同一 `claim_key` 两处声称值的区间完全不相交时产生（数量类），判存疑不判证伪；「有 3 条事件的猫」这类**实例描述**（数字前是「有」「每」）不当总量声明，不参与比对。
 - `GITIGNORE` 只判断 `.gitignore` 的规则能不能覆盖这个名字（含 `!` 反选与顺序生效），不读文件内容、不做密钥内容扫描；「密钥不入库」只按文件名（`.env` / `id_rsa` / `*.pem` / `*.key` / `.npmrc` 等）判断，`.example` / `.sample` / `.template` 不算；目录名（如 `lib/`）也能被反引号包住后抽出来。
+- `SECRET_SCAN` 是内置检查（每次核验都跑，不靠文档声明）：只按常见密钥前缀与 `password=` `api_key=` 这类赋值模式扫**当前工作区**文本文件，不做熵计算、不查 git 历史、不扫 `release/` 与压缩产物；命中的密钥只留前 4 后 4 写进证据；占位符（`your_` / `example` / `xxxx` / `<...>`）放过。已推送的历史提交里的泄露请用 gitleaks / GitHub secret scanning 兵底。
 - 同一篇文档里同一类声明只取第一次出现（作为主判定）；第二次起不同值另记一条 `CONFLICT`。
 - 被核验仓库遍历时跳过 `node_modules / target / dist / tmp / .git / .venv / .hana / samples` 等目录（`samples` 是自带的演示仓库，不算项目自身代码）。
 - 文档路径默认 `README.md`；仓库没 README 时，核验会自动按 `AGENTS.md` → `docs|doc|paper` 子目录 → 根目录任意 `.md` 的顺序换一份候选（选文件夹时的自动回填也用同一套规则）；整个仓库一个 `.md` 都没有时直接报「仓库里没有可核验的 Markdown 文档」，不生成空报告。文档不足 500 字时不显示覆盖度（密度没意义）。

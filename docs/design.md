@@ -54,9 +54,9 @@ flowchart TB
 2. `ProjectServlet` 取项目 → 调 `Verifier.verify(project)`。
 3. `Verifier` 读文档（`docPath`，默认 `README.md`），记 `doc_sha256`、`doc_chars`。
 4. `ClaimExtractor.extract(text, repoRootName)` 按 8 类句式抽声明，再加 TREE（目录树代码块 ├──/└── 缩进还原）、CONFLICT（同 key 两处声称值区间不相交）、GITIGNORE（x 已被 .gitignore 忽略 / 密钥不入库）三项专项检查（每条：`ruleId`、`claimKey`、`docLine`、`expected`）；引号内、`claimcheck:ignore-*` 区段、疑问句不抽。
-5. `RepoContext.files()` 一次遍历仓库文件清单（跳过 `node_modules / .git / target / dist / release / .hana` 等），全部探针共用。
+5. `RepoContext.files()` 一次遍历仓库文件清单（跳过 `node_modules / .git / target / dist / .hana / samples` 等），全部探针共用。
 6. 对每条声明调 `Probes.run(ctx, project, draft)` → 三态结论 + 证据。
-7. `RunDao` 写 `check_run`，`ClaimDao` 写 `claim`，回填 `total / confirmed / refuted / unsure / duration_ms`。
+7. `RunDao` 写 `check_run`，`ClaimDao` 写 `claim`，回填 `total / confirmed / refuted / unsure / duration_ms`；外加一条内置的 `SECRET_SCAN:repo`（密钥内容扫描，不靠文档声明）。
 8. 前端 `GET /api/runs/{id}` 拉 `{run, claims}`；`GET /api/runs/{id}/compare` 与项目基线对齐。
 
 ## 2. 模块划分
@@ -84,6 +84,7 @@ flowchart TB
 | | `ClaimExtractor` | 8 类句式抽取 + TREE/CONFLICT/GITIGNORE 专项 + 排除规则（URL、构建目录、外部工具脚本、引号、豁免标记、疑问句、词边界）；数量类用 `NumSpec` 规范（约数/区间/≥≤/中文数字） |
 | | `Probes` | 确定性探针（8 类 + TREE 文件系统 / CONFLICT 存疑）；每条产出 `ProbeResult{verdict, actual, evidence[]}`；TECH 带主版本时比依赖实际主版本 |
 | | `NumSpec` | 数量声明规格的解析与区间命中（精确 / 约数 ±20% / 区间 / ≥ / ≤） |
+| | `SecretScanner` | 内置密钥内容扫描：常见前缀与凭据赋值模式，命中片段打码 |
 | | `RepoContext` | 仓库只读遍历，文件清单共享、单文件限额读取 |
 | | `RepoInspector` | 选完文件夹后的只读扫描：项目名、文档路径、`db.properties` 连接、技术栈提示 |
 | | `ClaimDraft` / `ProbeResult` | 值对象：待核验声明 / 探针结论与证据 |
@@ -95,7 +96,7 @@ flowchart TB
 | | `ClaimDao` | 声明批量写入、按 run 列、追加/读取裁决 |
 | 模型（model） | `Project` / `CheckRun` / `Claim` / `Adjudication` | 与 4 张表一一对应的 POJO |
 
-**分层规则**：Servlet 不直接写 SQL，DAO 不碰 HttpServletRequest；分析类不依赖 Servlet，输入是文件路径与文本、输出是值对象。这样 `ClaimExtractor`、`Probes` 可以独立回归：`backend/src/test` 有 45 个 JUnit 5 用例（`NumSpec` / `ClaimExtractor` / `Probes` / `DemoRepoSampleTest`），`mvn test` 即可；其中 `DemoRepoSampleTest` 用仓库自带的 `samples/demo-repo` 把三态分布（36 / 27 / 8 / 1）钉住。
+**分层规则**：Servlet 不直接写 SQL，DAO 不碰 HttpServletRequest；分析类不依赖 Servlet，输入是文件路径与文本、输出是值对象。这样 `ClaimExtractor`、`Probes` 可以独立回归：`backend/src/test` 有 50 个 JUnit 5 用例（`NumSpec` / `ClaimExtractor` / `Probes` / `DemoRepoSampleTest`），`mvn test` 即可；其中 `DemoRepoSampleTest` 用仓库自带的 `samples/demo-repo` 把三态分布（37 / 28 / 8 / 1）钉住。
 
 ## 3. 数据库设计
 

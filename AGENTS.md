@@ -14,7 +14,7 @@ backend/
     analyze/   ClaimExtractor（抽声明 + TREE/CONFLICT/GITIGNORE） Probes（8 类探针 + TREE/CONFLICT/GITIGNORE） RepoContext（仓库文件遍历） Verifier（一次核验）
     servlet/   Ping / Project / Run / Claim / Stats / Fs（@WebServlet 注解路由，无 web.xml）
   src/main/resources/  db.properties.example（真实 db.properties 不入库）
-  src/test/java/       JUnit 5（45 个用例）：NumSpec / ClaimExtractor / Probes / DemoRepoSampleTest
+  src/test/java/       JUnit 5（50 个用例）：NumSpec / ClaimExtractor / Probes / DemoRepoSampleTest
 frontend/
   src/api/     request.ts（axios 拦截器，返回 data 字段） index.ts（全部接口）
   src/views/   Projects.vue（项目列表 + 新建/编辑弹窗） RunReport.vue（报告 + 基线对比 + 筛选/搜索/导出 + 裁决）
@@ -50,7 +50,7 @@ cmd /c "mysql -uroot -p**** --default-character-set=utf8mb4 < sql\schema.sql"
 # 后端打包（本机受限环境用工程内离线仓库；正常环境去掉 -Dmaven.repo.local=lib）
 cd backend && mvn -Dmaven.repo.local=lib clean package      # → target/claimcheck.war
 
-# 单元测试（45 个用例，不连库不启 Tomcat）
+# 单元测试（50 个用例，不连库不启 Tomcat）
 cd backend && mvn -Dmaven.repo.local=lib test
 
 # 前端
@@ -72,13 +72,14 @@ stop.bat         # 停止 Tomcat
 
 - **三态结论**：`CONFIRMED` 证实 / `REFUTED` 证伪 / `UNSURE` 存疑。拿得到确定性证据才下前两者；探针跑不了、没有数据源（如没有 OpenAPI 规格、没配数据库）一律 `UNSURE`，不允许猜。
 - **claim_key 是跨运行比对的键**：FILE 用文件名小写；数量类用规则名（同一规则只有一条，值变→compare 里显示「变化」）；DATA_COUNT 用 `DATA_COUNT:<noun>`；NPM_SCRIPT 用脚本名；ROLE / TECH 用标识名。改 key 会让基线对比把同一件事拆成「消失 + 新增」。
-- **抽取只做 8 类（ClaimExtractor）**：FILE / JAR_COUNT / TABLE_COUNT / ENDPOINT_COUNT / DATA_COUNT / NPM_SCRIPT / ROLE / TECH + 3 项专项检查：`TREE`（目录树代码块 ├──/└── 缩进还原完整相对路径）、`CONFLICT`（同 key 两处声称值区间不相交，判存疑）、`GITIGNORE`（x 已被 .gitignore 忽略 / 密钥不入库）。宁可漏抽，不可乱抽；每类必须有确定性探针。
+- **抽取只做 8 类（ClaimExtractor）**：FILE / JAR_COUNT / TABLE_COUNT / ENDPOINT_COUNT / DATA_COUNT / NPM_SCRIPT / ROLE / TECH + 3 项专项检查：`TREE`（目录树代码块 ├──/└── 缩进还原完整相对路径）、`CONFLICT`（同 key 两处声称值区间不相交，判存疑）、`GITIGNORE`（x 已被 .gitignore 忽略 / 密钥不入库）；另有一项**内置检查** `SECRET_SCAN`（不靠文档声明，每次核验都跑）。宁可漏抽，不可乱抽；每类必须有确定性探针。
 - **数量与版本口径**：数量类支持阿拉伯/中文数字（二~九十九，单独“一”不抽）、约数（±20%）、区间、≥/≤，规范成 `NumSpec` 文本（`607`、`约 20`、`5~6`、`≥ 20`、`≤ 20`）；`JAR_COUNT` 同句带体积时写成 `607 / 23MB` 并容差 10%；`TECH` 带主版本（`vue 3`、`servlet 6`、`mysql 8`）时与依赖实际主版本比对，不等判证伪。
 - **引用与豁免不算声明**：引号（「」『』“”）内是引用/举例不抽；`<!-- claimcheck:ignore-start/end -->` 之间、带 `claimcheck:ignore-line` 的行不抽；`.gitignore` 忽略的文件找不到判 `UNSURE`（本地/生成文件本就不入库）。
 - **探针必须是确定性的**（Probes）：文件遍历只读、跳过 node_modules/target/dist/samples 等；不执行被核验项目的代码；数据库只执行 `SHOW TABLES` 与 `SELECT COUNT(*)`。
 - **接口数口径**：先看 `docs/openapi.yaml` 类规格；没有规格时只数路由级注解（`@GetMapping/@PostMapping/@RequestMapping`，支持数组/常量）；`@WebServlet` 与 web.xml `url-pattern` 是 servlet 级，不当接口数（只写进存疑证据）。本仓库自己的「17 个接口」靠 `docs/openapi.yaml` 证实。
 - **TREE 缩进栈**：父节点按「最近一个缩进更小的条目」定，不限 4 列；`CONFLICT` 不把「有 N 条…」这类实例描述当总量声明。
 - **GITIGNORE 口径**：只比对 `.gitignore` 规则（`!` 反选、顺序生效；裸文件名会按后缀/最后一段匹配），不读文件内容、不做密钥内容扫描；`GITIGNORE:secrets` 只按文件名（`.env` / `id_rsa` / `*.pem` / `*.key` / `.npmrc` 等）判，`.example` / `.sample` / `.template` 不算。
+- **SECRET_SCAN 口径**（`analyze/SecretScanner`）：只看常见密钥前缀与凭据赋值模式（不做熵计算、不查 git 历史），扫当前工作区文本文件（跳 `release/`、压缩产物、锁文件、`.example`）；命中片段只留前 4 后 4 写进证据；`Verifier` 在抽取循环后固定写一条 `SECRET_SCAN:repo`（`docLine=null`）。
 - **不把被核验仓库的密钥写进仓库**：`db.properties` 已 gitignore；项目表的 `db_password` 接口返回时置空，编辑时留空表示沿用旧密码。
 - **证据必须可点**：每条证据是 `{kind: file|probe, path?, line?, excerpt?, detail?}`，`file` 类型要能定位到仓库内相对路径（带行号）。
 - **文档里的声明原文不要改**：`doc_line` 是文档原始行号（1 开始），claim_text 截断到 400 字符。
@@ -88,8 +89,8 @@ stop.bat         # 停止 Tomcat
 - Windows PowerShell 5.1 用管道喂 UTF-8 SQL 会乱码，建库用 `cmd /c "... < schema.sql"` 或 `--default-character-set=utf8mb4`。
 - 本机受限环境里 `~/.m2` 不可写：用 `-Dmaven.repo.local=lib`（lib 目录为离线仓库，已 gitignore）；`npm install` 要加 `--ignore-scripts`；`npm run build` 需要放行 esbuild 子进程。
 - 前端生产环境 API 前缀按当前页面目录拼（`resolveBaseURL()`），部署上下文变 `/claimcheck/` 也能用；开发期走 Vite 代理。
-- 不要把 `README` 里声称的命令写死在代码里；演示文案要跟 `paper/paper.md` 的数字一致（真实样本 77 条 / 72 证实 / 3 证伪 / 2 存疑；自带样例 36 / 27 / 8 / 1；自检 69 条 / 68 证实 / 0 证伪 / 1 存疑）。
-- 修改 `ClaimExtractor` 或 `Probes` 后先跑 `mvn test`：`DemoRepoSampleTest` 把 `samples/demo-repo` 的三态分布（36/27/8/1）钉死；真实项目回归可 `POST /api/projects/1/run`。
+- 不要把 `README` 里声称的命令写死在代码里；演示文案要跟 `paper/paper.md` 的数字一致（真实样本 78 条 / 73 证实 / 3 证伪 / 2 存疑；自带样例 37 / 28 / 8 / 1；自检 70 条 / 69 证实 / 0 证伪 / 1 存疑）。
+- 修改 `ClaimExtractor` 或 `Probes` 后先跑 `mvn test`：`DemoRepoSampleTest` 把 `samples/demo-repo` 的三态分布（37/28/8/1）钉死；真实项目回归可 `POST /api/projects/1/run`。
 - `samples/` 目录名在 RepoContext 的跳过名单里（自带的演示仓库不算项目自身代码/建表脚本）；往里放东西不会改变自检的 TABLE_COUNT。
 - `DATA_COUNT` 的口径：先数仓库 `.sql` 的 `INSERT INTO` 元组（“灌完后 N 条”说的是种子脚本），在线库 `COUNT(*)` 只作参考证据；不要把在线库当主判定源，用户会改库。
 - 「选择文件夹…」的主路径是后端 `POST /api/fs/pick`：在 JVM 进程内用 JNA 直接调 Windows Shell 的 `IFileOpenDialog`（`FOS_PICKFOLDERS`）弹 Windows 10/11 新版资源管理器样式文件夹选择框（面包屑、搜索、左侧导航），代码在 `common/FolderPicker.java`，**不启动子进程**；失败/非 Windows 时前端自动退回 `GET /api/fs/dirs` 的网页内目录浏览。旧版用 `powershell.exe` 内联 C# 的做法已废弃：Tomcat 的 JVM 在某些环境（如 Agent 沙箱）里无法创建 powershell 子进程（CreateProcess error=5），弹不出框。

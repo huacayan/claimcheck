@@ -72,7 +72,7 @@
 
 ## 验证与回归
 
-- 单元测试：`backend/src/test` 45 个 JUnit 5 用例（`NumSpecTest` / `ClaimExtractorTest` / `ProbesTest` / `DemoRepoSampleTest`），`mvn test` 即可，不连库不启 Tomcat。
-- 回归夹具：`samples/demo-repo`（故意写错的小仓库）→ 36 条声明，证实 27 / 证伪 8 / 存疑 1，由 `DemoRepoSampleTest` 钉住。
+- 单元测试：`backend/src/test` 50 个 JUnit 5 用例（`NumSpecTest` / `ClaimExtractorTest` / `ProbesTest` / `DemoRepoSampleTest`），`mvn test` 即可，不连库不启 Tomcat。
+- 回归夹具：`samples/demo-repo`（故意写错的小仓库）→ 37 条声明，证实 28 / 证伪 8 / 存疑 1，由 `DemoRepoSampleTest` 钉住。
 - CI：`.github/workflows/ci.yml`（`mvn test` → `mvn package`；`npm ci` → `npm run build`，上传 war 与 dist 产物）。
 - 部署自检：`preflight.bat` 逐项检查 JDK/Tomcat/war/dist/db.properties/MySQL 端口/探活；`release/` 放了成品 war 与 dist，`start.bat` 会自动选用。
