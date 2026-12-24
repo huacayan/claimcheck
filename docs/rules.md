@@ -17,6 +17,10 @@
 | `GITIGNORE` | 「`db.properties` 已被 `.gitignore` 忽略」「密钥不入库」 | 抽「x 已被 .gitignore 忽略」里的 x（文件名、目录、点文件）；「密钥不入库」记成 `GITIGNORE:secrets` | 读 `.gitignore`（含 `!` 反选、顺序生效）看规则能否覆盖 x → 能则证实；无 `.gitignore` 或规则不覆盖 → 证伪；`secrets` 则扫工作区里 `.env` `id_rsa` `*.pem` `*.key` `.npmrc` 等文件，有未忽略的即证伪，否则证实（`.example`/`.sample`/`.template` 不算） |
 | `SECRET_SCAN` | （内置检查，不需要文档声明） | 规则表 = gitleaks 默认配置（`secret/gitleaks.toml`，222 条：`aws-access-token`、`github-pat`、`openai-api-key`、`private-key`、`generic-api-key` …）+ 自补 `generic-sk-key`；扫当前工作区文本文件 | 正则命中 → 取捕获组里的密钥 → 熵阈值 → `gitleaks:allow` 豁免 → 全局/规则级 allowlist（正则、路径、stopword）；全部通过才报，无命中 → 证实；命中 → 证伪并附 `文件:行号` 与打码片段（前 4 后 4）；不查 git 历史、不扫 `release/` 与压缩产物 |
 
+## 词表可配置
+
+抽取用的词表在 `backend/src/main/resources/rules/vocab.json`（`RuleVocab` 加载）：`tech`（技术名词→识别正则）、`dataNouns`（数量名词：cat/event/volunteer/account 各有哪些叫法）、`roleHints` / `roleStop` / `roleSuffixes`、`externalFiles`、`ignoreExts`。加一种说法或一个技术名词改 JSON 即可，不用改 Java；密钥规则在 `secret/gitleaks.toml`。
+
 ## 三态定义
 
 | verdict | 含义 | 什么时候给 |

@@ -46,6 +46,7 @@
 | 人工裁决 | `改文档` / `补代码` / `接受现状` / `确认为真` + 备注，追加留痕；顶部显示待处理已裁决进度 | 每条声明的「裁决」按钮 |
 | 基线对比 | 把一次记录设为基线 → 再核验 → 列出「新增 / 消失 / 结论变化」的声明（修复清单） | 报告页顶部 |
 | 导出修复清单 | 把证伪 + 存疑条目与已记裁决导出为 Markdown 表格（`修复清单-项目名-run编号.md`） | 报告页「导出修复清单」按钮 |
+| 导出整份报告 | JSON（`claimcheck-run{id}.json`，给 CI / 归档）与自包含 HTML（`claimcheck-run{id}.html`，带样式可直接打印） | 报告页「导出 HTML / 导出 JSON」按钮，后端 `GET /api/runs/{id}/export?format=` |
 | 全局统计 | 项目数、核验次数、声明总数、三态累计 | 项目页顶部数字条 |
 
 规则表、判定口径、claim_key 与已知边界见 [`docs/rules.md`](docs/rules.md)；README 怎么写才可核验见 [`docs/readme-standard.md`](docs/readme-standard.md)；架构与表设计见 [`docs/architecture.md`](docs/architecture.md)；
@@ -65,7 +66,7 @@ claimcheck/
 │   │   ├── analyze/               ClaimExtractor（抽 8 类声明 + TREE/CONFLICT/GITIGNORE）/ Probes（确定性探针）
 │   │   │                          / NumSpec（数量规格）/ RepoContext（仓库文件遍历）/ RepoInspector（自动识别）/ Verifier（一次核验）
 │   │   └── servlet/               Ping / Project / Run / Claim / Stats / Fs
-│   └── src/test/java/             54 个 JUnit 5 用例（NumSpec / ClaimExtractor / Probes / demo-repo 回归夹具）
+│   └── src/test/java/             61 个 JUnit 5 用例（NumSpec / ClaimExtractor / Probes / demo-repo 回归夹具）
 ├── frontend/                      Vue 3 + Vite + Element Plus + ECharts
 │   └── src/  api/ router/ views/（Projects.vue、RunReport.vue）
 ├── sql/schema.sql                 4 张表：project / check_run / claim / adjudication
@@ -178,7 +179,7 @@ npm run build          # → dist/
 
 ```bash
 cd backend
-mvn test            # 54 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / demo-repo 回归夹具
+mvn test            # 61 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / demo-repo 回归夹具
 ```
 
 测试不连数据库、不启 Tomcat，全在内存/临时目录里跑；`DemoRepoSampleTest` 把 `samples/demo-repo` 的三态分布（37/28/8/1）钉死，改了抽取或探针而结果跑偏会第一个报警。
@@ -204,12 +205,13 @@ mvn test            # 54 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / 
 | GET | `/runs?projectId=` | — | 该项目最近 50 次运行 |
 | GET | `/runs/{id}` | — | `{run, claims}`（claims 带 evidence 与 adjudications） |
 | GET | `/runs/{id}/compare` | — | `{status, baselineRunId, added[], removed[], changed[]}`；status ∈ OK / NO_BASELINE / SELF |
+| GET | `/runs/{id}/export?format=html\|json` | — | 整份报告导出（self-contained HTML / JSON），带 `Content-Disposition` 直接下载 |
 | POST | `/runs/{id}/baseline` | — | 设为项目基线 |
 | DELETE | `/runs/{id}` | — | 删除该次运行（若它是基线则同时清空基线） |
 | POST | `/claims/{id}/adjudicate` | `{decision: FIX_DOC\|FIX_CODE\|ACCEPT\|CONFIRM, note}` | 新的裁决记录 |
 | GET | `/fs/inspect` | `path` | 只读识别：项目名、文档路径、数据库连接、技术栈提示 |
 
-一共 17 个接口，机器可读的规格在 `docs/openapi.yaml`（本工具核自己时，「17 个接口」这条声明就靠它证实）。
+一共 18 个接口，机器可读的规格在 `docs/openapi.yaml`（本工具核自己时，「18 个接口」这条声明就靠它证实）。
 
 ## 六、设计取舍
 
@@ -220,6 +222,7 @@ mvn test            # 54 个 JUnit 5 用例：NumSpec / 抽取规则 / 探针 / 
 5. **证据可定位**：每条证据 `{kind: file|probe, path, line, excerpt, detail}`；`file` 类型都带仓库内相对路径和行号。
 6. **密钥不进仓库**：`db.properties` 已被 gitignore（只提交 `.example`）；被核验项目的数据库密码存 `claimcheck.project`，列表/详情接口把 `dbPassword` 清空，前端只拿到 `hasDb`。
 7. **人工裁决是流程的一部分**：证伪/存疑可以标注 `改文档 / 补代码 / 接受现状 / 确认为真`，追加留痕，不覆盖旧记录。
+8. **词表与规则可配置**：技术名词/数量名词/角色词/外部脚本在 `backend/src/main/resources/rules/vocab.json`，密钥规则在 `resources/secret/gitleaks.toml`；加一种说法、加一个技术名词或换一套密钥规则，改这两个文件就行，不用动 Java。
 
 ## 七、已知边界
 

@@ -1,5 +1,6 @@
 package com.claimcheck.servlet;
 
+import com.claimcheck.analyze.ReportExporter;
 import com.claimcheck.common.BizException;
 import com.claimcheck.common.WebUtil;
 import com.claimcheck.dao.ClaimDao;
@@ -53,6 +54,10 @@ public class RunServlet extends HttpServlet {
                 WebUtil.ok(resp, compare(runId));
                 return;
             }
+            if (seg.length == 2 && "export".equals(seg[1])) {
+                export(runId, req, resp);
+                return;
+            }
             throw new BizException(404, "接口不存在");
         } catch (Exception e) {
             ProjectServlet.handle(resp, e);
@@ -94,6 +99,22 @@ public class RunServlet extends HttpServlet {
         } catch (Exception e) {
             ProjectServlet.handle(resp, e);
         }
+    }
+
+    /** 导出报告：format=json 给机器读（接 CI / 归档），否则给自包含 HTML；带 Content-Disposition 直接下载 */
+    private void export(long runId, HttpServletRequest req, HttpServletResponse resp) throws Exception {
+        CheckRun run = runDao.find(runId);
+        if (run == null) throw new BizException(404, "核验记录不存在");
+        Project p = projectDao.find(run.projectId);
+        List<Claim> claims = claimDao.listByRun(runId);
+        String fmt = req.getParameter("format");
+        boolean json = fmt != null && "json".equalsIgnoreCase(fmt);
+        String body = json ? ReportExporter.toJson(run, p, claims) : ReportExporter.toHtml(run, p, claims);
+        resp.setCharacterEncoding("UTF-8");
+        resp.setContentType(json ? "application/json;charset=UTF-8" : "text/html;charset=UTF-8");
+        String name = "claimcheck-run" + runId + (json ? ".json" : ".html");
+        resp.setHeader("Content-Disposition", "attachment; filename=\"" + name + "\"");
+        resp.getWriter().write(body);
     }
 
     /** 与项目基线对比：新增声明、消失声明、结论/数值发生变化的声明 */

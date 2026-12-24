@@ -14,7 +14,9 @@ backend/
     analyze/   ClaimExtractor（抽声明 + TREE/CONFLICT/GITIGNORE） Probes（8 类探针 + TREE/CONFLICT/GITIGNORE） RepoContext（仓库文件遍历） Verifier（一次核验）
     servlet/   Ping / Project / Run / Claim / Stats / Fs（@WebServlet 注解路由，无 web.xml）
   src/main/resources/  db.properties.example（真实 db.properties 不入库）
-  src/test/java/       JUnit 5（54 个用例）：NumSpec / ClaimExtractor / Probes / DemoRepoSampleTest
+                       rules/vocab.json（技术名词 / 数量名词 / 角色词 / 外部脚本 词表，改配置即生效）
+                       secret/gitleaks.toml（gitleaks 默认密钥规则表）
+  src/test/java/       JUnit 5（61 个用例）：NumSpec / ClaimExtractor / Probes / DemoRepoSampleTest
 frontend/
   src/api/     request.ts（axios 拦截器，返回 data 字段） index.ts（全部接口）
   src/views/   Projects.vue（项目列表 + 新建/编辑弹窗） RunReport.vue（报告 + 基线对比 + 筛选/搜索/导出 + 裁决）
@@ -50,7 +52,7 @@ cmd /c "mysql -uroot -p**** --default-character-set=utf8mb4 < sql\schema.sql"
 # 后端打包（本机受限环境用工程内离线仓库；正常环境去掉 -Dmaven.repo.local=lib）
 cd backend && mvn -Dmaven.repo.local=lib clean package      # → target/claimcheck.war
 
-# 单元测试（54 个用例，不连库不启 Tomcat）
+# 单元测试（61 个用例，不连库不启 Tomcat）
 cd backend && mvn -Dmaven.repo.local=lib test
 
 # 前端
@@ -76,7 +78,8 @@ stop.bat         # 停止 Tomcat
 - **数量与版本口径**：数量类支持阿拉伯/中文数字（二~九十九，单独“一”不抽）、约数（±20%）、区间、≥/≤，规范成 `NumSpec` 文本（`607`、`约 20`、`5~6`、`≥ 20`、`≤ 20`）；`JAR_COUNT` 同句带体积时写成 `607 / 23MB` 并容差 10%；`TECH` 带主版本（`vue 3`、`servlet 6`、`mysql 8`）时与依赖实际主版本比对，不等判证伪。
 - **引用与豁免不算声明**：引号（「」『』“”）内是引用/举例不抽；`<!-- claimcheck:ignore-start/end -->` 之间、带 `claimcheck:ignore-line` 的行不抽；`.gitignore` 忽略的文件找不到判 `UNSURE`（本地/生成文件本就不入库）。
 - **探针必须是确定性的**（Probes）：文件遍历只读、跳过 node_modules/target/dist/samples 等；不执行被核验项目的代码；数据库只执行 `SHOW TABLES` 与 `SELECT COUNT(*)`。
-- **接口数口径**：先看 `docs/openapi.yaml` 类规格；没有规格时只数路由级注解（`@GetMapping/@PostMapping/@RequestMapping`，支持数组/常量）；`@WebServlet` 与 web.xml `url-pattern` 是 servlet 级，不当接口数（只写进存疑证据）。本仓库自己的「17 个接口」靠 `docs/openapi.yaml` 证实。
+- **接口数口径**：先看 `docs/openapi.yaml` 类规格；没有规格时只数路由级注解（`@GetMapping/@PostMapping/@RequestMapping`，支持数组/常量）；`@WebServlet` 与 web.xml `url-pattern` 是 servlet 级，不当接口数（只写进存疑证据）。本仓库自己的「18 个接口」靠 `docs/openapi.yaml` 证实。
+- **词表可配置**：`ClaimExtractor` 用的 TECH 正则、DATA_COUNT 名词、roleHints/roleStop/roleSuffixes、externalFiles、ignoreExts 都在 `resources/rules/vocab.json`（`RuleVocab` 加载）；新增词条改 JSON，不改 Java。导出接口 `GET /api/runs/{id}/export?format=json|html` 走 `ReportExporter`，返回文件而非 `{code,msg,data}`。
 - **TREE 缩进栈**：父节点按「最近一个缩进更小的条目」定，不限 4 列；`CONFLICT` 不把「有 N 条…」这类实例描述当总量声明。
 - **GITIGNORE 口径**：只比对 `.gitignore` 规则（`!` 反选、顺序生效；裸文件名会按后缀/最后一段匹配），不读文件内容、不做密钥内容扫描；`GITIGNORE:secrets` 只按文件名（`.env` / `id_rsa` / `*.pem` / `*.key` / `.npmrc` 等）判，`.example` / `.sample` / `.template` 不算。
 - **SECRET_SCAN 口径**（`analyze/SecretScanner` + `analyze/GitleaksConfig`）：规则表 = gitleaks 默认配置（`src/main/resources/secret/gitleaks.toml`，222 条）+ 自补的 `generic-sk-key`（DeepSeek 等 `sk-` 开头 key）；判定顺序照 gitleaks：正则命中 → 取密钥（secretGroup 或第一个非空捕获组）→ 熵阈值 → `gitleaks:allow` 行内豁免 → 全局/规则 allowlist（regexes/paths/stopwords，regexTarget=secret|match|line，condition=or|and）；只扫当前工作区文本（跳 `release/`、`dist`、压缩产物、锁文件、`.example`），不查 git 历史；命中片段只留前 4 后 4；`Verifier` 固定写一条 `SECRET_SCAN:repo`（`docLine=null`）。
@@ -90,7 +93,7 @@ stop.bat         # 停止 Tomcat
 - Windows PowerShell 5.1 用管道喂 UTF-8 SQL 会乱码，建库用 `cmd /c "... < schema.sql"` 或 `--default-character-set=utf8mb4`。
 - 本机受限环境里 `~/.m2` 不可写：用 `-Dmaven.repo.local=lib`（lib 目录为离线仓库，已 gitignore）；`npm install` 要加 `--ignore-scripts`；`npm run build` 需要放行 esbuild 子进程。
 - 前端生产环境 API 前缀按当前页面目录拼（`resolveBaseURL()`），部署上下文变 `/claimcheck/` 也能用；开发期走 Vite 代理。
-- 不要把 `README` 里声称的命令写死在代码里；演示文案要跟 `paper/paper.md` 的数字一致（真实样本 79 条 / 74 证实 / 3 证伪 / 2 存疑；自带样例 37 / 28 / 8 / 1；自检 70 条 / 69 证实 / 0 证伪 / 1 存疑）。
+- 不要把 `README` 里声称的命令写死在代码里；演示文案要跟 `paper/paper.md` 的数字一致（真实样本 79 条 / 74 证实 / 3 证伪 / 2 存疑；自带样例 37 / 28 / 8 / 1；自检 71 条 / 70 证实 / 0 证伪 / 1 存疑）。
 - 修改 `ClaimExtractor` 或 `Probes` 后先跑 `mvn test`：`DemoRepoSampleTest` 把 `samples/demo-repo` 的三态分布（37/28/8/1）钉死；真实项目回归可 `POST /api/projects/1/run`。
 - `samples/` 目录名在 RepoContext 的跳过名单里（自带的演示仓库不算项目自身代码/建表脚本）；往里放东西不会改变自检的 TABLE_COUNT。
 - `DATA_COUNT` 的口径：先数仓库 `.sql` 的 `INSERT INTO` 元组（“灌完后 N 条”说的是种子脚本），在线库 `COUNT(*)` 只作参考证据；不要把在线库当主判定源，用户会改库。

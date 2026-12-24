@@ -128,6 +128,8 @@
         待处理（证伪/存疑）已裁决 {{ adjudicatedCount }} / {{ pendingCount }}
       </span>
       <el-button size="small" :disabled="!pendingCount" @click="exportRepairList">导出修复清单</el-button>
+      <el-button size="small" @click="downloadReport('html')">导出 HTML</el-button>
+      <el-button size="small" @click="downloadReport('json')">导出 JSON</el-button>
     </div>
 
     <!-- 声明卡片 -->
@@ -307,6 +309,12 @@ const filtered = computed(() => {
   }
   return list
 })
+
+/** 整份报告导出：后端带 Content-Disposition，浏览器直接下载 */
+function downloadReport(fmt: 'html' | 'json') {
+  if (!run.value) return
+  window.open(api.exportUrl(run.value.runId, fmt), '_blank')
+}
 
 /** 导出修复清单（Markdown）：证伪与存疑条目 + 已记的裁决，方便贴进任务清单 */
 function exportRepairList() {

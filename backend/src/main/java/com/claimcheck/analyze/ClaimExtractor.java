@@ -20,6 +20,8 @@ public final class ClaimExtractor {
 
     private ClaimExtractor() { }
 
+    private static final RuleVocab VOCAB = RuleVocab.get();
+
     private static final Pattern FILE_P = Pattern.compile(
             "([A-Za-z0-9_\\-./\\\\]+\\.(?:example|template|sample|bat|cmd|sh|ps1|exe|sql|json|properties|xml|ya?ml|md|txt|mjs|cjs|js|ts|tsx|vue|java|html|css|png|jpg|jpeg|ico|jar|war))(?![A-Za-z0-9_])",
             Pattern.CASE_INSENSITIVE);
@@ -39,51 +41,11 @@ public final class ClaimExtractor {
     private static final Pattern ENDPOINT_P = Pattern.compile("(?i)" + NUM_PRE + "(" + NUM_TOK + ")" + NUM_RANGE
             + "\\s*(?:个|条)?\\s*(?:后端)?\\s*(?:API\\s*接口|API|接口)" + NUM_SUF);
     private static final Pattern DATA_P = Pattern.compile(NUM_PRE + "(" + NUM_TOK + ")" + NUM_RANGE
-            + "\\s*(只|条|名|位|个)\\s*(猫咪|猫|救助事件|事件|志愿者|账号|用户)" + NUM_SUF);
+            + "\\s*(只|条|名|位|个)\\s*(" + VOCAB.dataNounPattern.pattern() + ")" + NUM_SUF);
     private static final Pattern NPM_P = Pattern.compile("npm run\\s+([A-Za-z0-9:_\\-]+)");
     private static final Pattern ROLE_P = Pattern.compile("\\b([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{3,})\\b");
 
-    private static final Set<String> ROLE_HINTS = Set.of(
-            "ADMIN", "USER", "GUEST", "VOLUNTEER", "TEACHER", "STUDENT", "MANAGER",
-            "ROOT", "OPERATOR", "AUDITOR", "OWNER", "MEMBER", "EDITOR", "VIEWER");
-
-    private static final Set<String> ROLE_STOP = Set.of(
-            "API", "HTTP", "HTTPS", "GET", "POST", "PUT", "DELETE", "PATCH",
-            "JSON", "SQL", "JDBC", "MYSQL", "HTML", "CSS", "URL", "URI", "UI", "UX", "ID",
-            "CSV", "PDF", "XML", "JWT", "SSE", "CRUD", "REST", "SDK", "CLI", "JVM", "JDK", "IDE",
-            "NPM", "TOMCAT", "MAVEN", "WAR", "JAR", "TNR", "README", "TODO", "FIXME", "OK",
-            "UTF", "ASCII", "DOM", "SPA", "MVP", "ER", "CDN", "DNS", "TCP", "IP", "TLS", "SSL",
-            "LINUX", "WINDOWS", "PR", "CI", "CD", "QA");
-
-    /**
-     * 技术名词 → 在文档里的识别正则（只用于抽取，核验探针在 Probes 里）。
-     * 组 1 = 声明的主版本号（可选）：写「Vue 3」「MySQL 8/9」「Servlet 6」时捕获。
-     */
-    private static final Map<String, Pattern> TECH = new LinkedHashMap<>();
-    static {
-        TECH.put("vue", Pattern.compile("(?i)\\bvue\\s*(\\d+(?:\\.\\d+){0,2})?\\b"));
-        TECH.put("element-plus", Pattern.compile("(?i)element[\\s-]?plus(?:\\s*(\\d+(?:\\.\\d+){0,2}))?"));
-        TECH.put("echarts", Pattern.compile("(?i)\\becharts\\s*(\\d+(?:\\.\\d+){0,2})?"));
-        TECH.put("pinia", Pattern.compile("(?i)\\bpinia\\s*(\\d+(?:\\.\\d+){0,2})?"));
-        TECH.put("vite", Pattern.compile("(?i)\\bvite\\s*(\\d+(?:\\.\\d+){0,2})?"));
-        TECH.put("typescript", Pattern.compile("(?i)\\btypescript\\s*(\\d+(?:\\.\\d+){0,2})?"));
-        TECH.put("electron", Pattern.compile("(?i)\\belectron\\s*(\\d+(?:\\.\\d+){0,2})?"));
-        TECH.put("mysql", Pattern.compile("(?i)\\bmysql\\s*(\\d+(?:\\.\\d+){0,2})?"));
-        TECH.put("maven", Pattern.compile("(?i)\\bmaven\\s*(\\d+(?:\\.\\d+){0,2})?"));
-        TECH.put("tomcat", Pattern.compile("(?i)\\btomcat\\s*(\\d+(?:\\.\\d+){0,2})?"));
-        TECH.put("gson", Pattern.compile("(?i)\\bgson\\s*(\\d+(?:\\.\\d+){0,2})?"));
-        TECH.put("servlet", Pattern.compile("(?i)(?:jakarta\\s*)?servlet(?:\\s*(\\d+(?:\\.\\d+){0,2}))?"));
-        TECH.put("spring-boot", Pattern.compile("(?i)spring\\s*boot(?:\\s*(\\d+(?:\\.\\d+){0,2}))?"));
-        TECH.put("mybatis-plus", Pattern.compile("(?i)mybatis-?plus(?:\\s*(\\d+(?:\\.\\d+){0,2}))?"));
-        TECH.put("fastapi", Pattern.compile("(?i)\\bfastapi\\s*(\\d+(?:\\.\\d+){0,2})?"));
-        TECH.put("sqlite", Pattern.compile("(?i)\\bsqlite\\s*(\\d+(?:\\.\\d+){0,2})?"));
-        TECH.put("redis", Pattern.compile("(?i)\\bredis\\s*(\\d+(?:\\.\\d+){0,2})?"));
-        TECH.put("docker", Pattern.compile("(?i)\\bdocker\\b"));
-    }
-
-    /** 外部工具自带文件名（Tomcat 的 startup.bat 等），不在被核验仓库里 */
-    private static final Set<String> EXTERNAL_FILES = Set.of(
-            "startup.bat", "shutdown.bat", "catalina.bat", "catalina.sh", "setenv.bat", "setenv.sh");
+    /** 词表（技术名词 / 数量名词 / 角色词 / 外部脚本）全部来自 resources/rules/vocab.json，改配置即可生效 */
 
     /** 「x 已被 .gitignore 忽略」这类声明 */
     private static final Pattern GITIGNORE_WORD = Pattern.compile("(?i)gitignore");
@@ -95,11 +57,6 @@ public final class ClaimExtractor {
 
     /** 反引号里的路径/文件名（用于 gitignore 声明，因为目录名没有扩展名） */
     private static final Pattern BACKTICK = Pattern.compile("`([^`\\n]{1,120})`");
-
-    /** 文件扩展名不在 FILE_P 里、但也会出现在「被忽略」场景的（日志/环境/密钥/缓存等） */
-    private static final Set<String> IGNORE_EXTS = Set.of(
-            "log", "env", "local", "ini", "conf", "cfg", "toml", "lock", "sqlite", "db", "bak", "swp", "tmp",
-            "pem", "key", "jks", "keystore", "p12", "pfx", "ppk", "kdbx");
 
     private static final int MAX_CLAIMS = 200;
     private static final int MAX_LINE_CHARS = 400;
@@ -201,7 +158,7 @@ public final class ClaimExtractor {
                 String norm = tok.replace('\\', '/');
                 while (norm.startsWith("./")) norm = norm.substring(2);
                 if (norm.isEmpty()) continue;
-                if (EXTERNAL_FILES.contains(norm.toLowerCase())) continue;
+                if (VOCAB.externalFiles.contains(norm.toLowerCase())) continue;
                 if (isBuildOutputPath(norm)) continue;
                 record(out, first, conflicted, cap, "FILE", "FILE:" + norm.toLowerCase(), text400, lineNo, norm);
             }
@@ -251,7 +208,7 @@ public final class ClaimExtractor {
             // ---- DATA_COUNT ----
             m = DATA_P.matcher(scan);
             while (m.find()) {
-                String noun = nounKey(m.group(5));
+                String noun = VOCAB.nounOfWord.get(m.group(5));
                 if (noun == null) continue;
                 // 「有 3 条事件的猫」「每只猫 …」是单条记录/实例描述，不是总量声明
                 if (isInstanceCount(scan, m.start(2))) continue;
@@ -271,16 +228,19 @@ public final class ClaimExtractor {
             m = ROLE_P.matcher(scan);
             while (m.find()) {
                 String t = m.group(1);
-                if (ROLE_STOP.contains(t)) continue;
-                boolean isRole = ROLE_HINTS.contains(t)
-                        || t.endsWith("_ADMIN") || t.endsWith("_USER")
-                        || t.endsWith("_MANAGER") || t.endsWith("_VOLUNTEER");
+                if (VOCAB.roleStop.contains(t)) continue;
+                boolean isRole = VOCAB.roleHints.contains(t);
+                if (!isRole) {
+                    for (String suf : VOCAB.roleSuffixes) {
+                        if (t.endsWith(suf)) { isRole = true; break; }
+                    }
+                }
                 if (!isRole) continue;
                 record(out, first, conflicted, cap, "ROLE", "ROLE:" + t, text400, lineNo, t);
             }
 
             // ---- TECH ----
-            for (Map.Entry<String, Pattern> e : TECH.entrySet()) {
+            for (Map.Entry<String, Pattern> e : VOCAB.tech.entrySet()) {
                 Pattern p = e.getValue();
                 Matcher tm = p.matcher(scan);
                 if (!tm.find()) continue;
@@ -489,7 +449,7 @@ public final class ClaimExtractor {
         String last = t.contains("/") ? t.substring(t.lastIndexOf('/') + 1) : t;
         int dot = last.lastIndexOf('.');
         if (dot <= 0 || dot == last.length() - 1) return false;
-        return IGNORE_EXTS.contains(last.substring(dot + 1).toLowerCase());
+        return VOCAB.ignoreExts.contains(last.substring(dot + 1).toLowerCase());
     }
 
     /** .gitignore 这种点名的是真文件，而 `.example` `.json` 这类只是泛指 */
@@ -531,16 +491,6 @@ public final class ClaimExtractor {
                 || lf.contains("/dist/") || lf.startsWith("dist/")
                 || lf.contains("/node_modules/") || lf.startsWith("node_modules/")
                 || lf.contains("/release/") || lf.startsWith("release/");
-    }
-
-    private static String nounKey(String noun) {
-        return switch (noun) {
-            case "猫", "猫咪" -> "cat";
-            case "事件", "救助事件" -> "event";
-            case "志愿者" -> "volunteer";
-            case "账号", "用户" -> "account";
-            default -> null;
-        };
     }
 
     private static boolean tryCap(Map<String, Integer> cap, String rule, int max) {

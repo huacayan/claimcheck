@@ -85,6 +85,8 @@ flowchart TB
 | | `Probes` | 确定性探针（8 类 + TREE 文件系统 / CONFLICT 存疑）；每条产出 `ProbeResult{verdict, actual, evidence[]}`；TECH 带主版本时比依赖实际主版本 |
 | | `NumSpec` | 数量声明规格的解析与区间命中（精确 / 约数 ±20% / 区间 / ≥ / ≤） |
 | | `SecretScanner` / `GitleaksConfig` | 内置密钥扫描：解析 gitleaks 默认规则表（`secret/gitleaks.toml`）并按 gitleaks 的顺序判定（正则 → 熵 → allowlist → `gitleaks:allow`），命中片段打码 |
+| | `RuleVocab` | 词表与句式配置（`rules/vocab.json`）：技术名词正则、数量名词、角色词/停用词/后缀、外部脚本名；改 JSON 即生效 |
+| | `ReportExporter` | 导出整份报告：JSON（接 CI / 归档）与自包含 HTML（带样式、可打印） |
 | | `RepoContext` | 仓库只读遍历，文件清单共享、单文件限额读取 |
 | | `RepoInspector` | 选完文件夹后的只读扫描：项目名、文档路径、`db.properties` 连接、技术栈提示 |
 | | `ClaimDraft` / `ProbeResult` | 值对象：待核验声明 / 探针结论与证据 |
@@ -96,7 +98,7 @@ flowchart TB
 | | `ClaimDao` | 声明批量写入、按 run 列、追加/读取裁决 |
 | 模型（model） | `Project` / `CheckRun` / `Claim` / `Adjudication` | 与 4 张表一一对应的 POJO |
 
-**分层规则**：Servlet 不直接写 SQL，DAO 不碰 HttpServletRequest；分析类不依赖 Servlet，输入是文件路径与文本、输出是值对象。这样 `ClaimExtractor`、`Probes` 可以独立回归：`backend/src/test` 有 54 个 JUnit 5 用例（`NumSpec` / `ClaimExtractor` / `Probes` / `DemoRepoSampleTest`），`mvn test` 即可；其中 `DemoRepoSampleTest` 用仓库自带的 `samples/demo-repo` 把三态分布（37 / 28 / 8 / 1）钉住。
+**分层规则**：Servlet 不直接写 SQL，DAO 不碰 HttpServletRequest；分析类不依赖 Servlet，输入是文件路径与文本、输出是值对象。这样 `ClaimExtractor`、`Probes` 可以独立回归：`backend/src/test` 有 61 个 JUnit 5 用例（`NumSpec` / `ClaimExtractor` / `Probes` / `DemoRepoSampleTest`），`mvn test` 即可；其中 `DemoRepoSampleTest` 用仓库自带的 `samples/demo-repo` 把三态分布（37 / 28 / 8 / 1）钉住。
 
 ## 3. 数据库设计
 
@@ -249,6 +251,7 @@ erDiagram
 | GET | `/runs/{id}` | 报告详情：`{run, claims}`（claims 含 `evidence` 与 `adjudications`） | 路径参数 `id` |
 | DELETE | `/runs/{id}` | 删除运行（若是基线同时清空基线） | 路径参数 `id` |
 | GET | `/runs/{id}/compare` | 与项目基线对比 | 路径参数 `id` |
+| GET | `/runs/{id}/export?format=json\|html` | 导出整份报告（JSON 给机器读、自包含 HTML 给人看）；带 Content-Disposition 直接下载 | 路径参数 `id`，`format` |
 | POST | `/runs/{id}/baseline` | 设为项目基线 | 路径参数 `id` |
 | POST | `/claims/{id}/adjudicate` | 人工裁决 | `{decision: FIX_DOC\|FIX_CODE\|ACCEPT\|CONFIRM, note?}` |
 | POST | `/fs/pick` | 弹 Windows 文件夹选择框（进程内 JNA+COM）；取消时 `path=null` | `{initialPath?}` |

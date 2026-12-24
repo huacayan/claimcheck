@@ -1,4 +1,4 @@
-import http from './request'
+import http, { resolveBaseURL } from './request'
 
 export const api: any = {
   stats: () => http.get('/stats/overview'),
@@ -11,6 +11,8 @@ export const api: any = {
   runs: (projectId: number) => http.get('/runs', { params: { projectId } }),
   runDetail: (id: number) => http.get(`/runs/${id}`),
   compare: (id: number) => http.get(`/runs/${id}/compare`),
+  // 导出走浏览器直接下载（后端带 Content-Disposition），不进 axios 拦截器
+  exportUrl: (id: number, fmt: 'html' | 'json') => `${resolveBaseURL()}/runs/${id}/export?format=${fmt}`,
   setBaseline: (id: number) => http.post(`/runs/${id}/baseline`),
   deleteRun: (id: number) => http.delete(`/runs/${id}`),
   adjudicate: (claimId: number, decision: string, note: string) =>

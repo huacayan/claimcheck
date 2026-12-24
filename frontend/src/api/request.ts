@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 /** 开发期走 Vite 代理 /api；单端口部署（/claimcheck/）时按当前页面目录拼 api 前缀 */
-function resolveBaseURL(): string {
+export function resolveBaseURL(): string {
   if (import.meta.env.DEV) return '/api'
   const p = window.location.pathname
   const dir = p.endsWith('/') ? p : p.replace(/[^/]*$/, '')

@@ -122,6 +122,23 @@ paths:
       responses:
         "200":
           description: 对比结果
+  /runs/{id}/export:
+    get:
+      summary: 导出整份报告（format=json 给机器读，其余给自包含 HTML）
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [html, json]
+      responses:
+        "200":
+          description: 报告文件（Content-Disposition 附件）
   /runs/{id}/baseline:
     post:
       summary: 设为项目基线

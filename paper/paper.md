@@ -67,7 +67,7 @@ MVP 阶段按**单用户本机工具**实现，不做登录与权限；操作者
 | 编号 | 模块名 | 功能描述 | 优先级 |
 |---|---|---|---|
 | F1 | 项目登记与声明核验 | 登记本地仓库路径与文档路径（可用「选择文件夹…」调系统文件夹选框，失败退回网页目录浏览，可选配数据库连接）；点「运行核验」后从文档抽取 8 类可验证声明与 TREE / CONFLICT / GITIGNORE 专项声明，另加一条内置的密钥扫描（SECRET_SCAN），逐条执行确定性探针，把结论与证据写入数据库 | P0 |
-| F2 | 核验报告与人工裁决 | 报告页展示三态统计、环形图与声明卡片（原文、声称值、实查值、证据、行号），支持按结论筛选；每条声明可记一条裁决：改文档 / 补代码 / 接受现状 / 确认为真，可附备注，追加留痕 | P0 |
+| F2 | 核验报告、裁决与导出 | 报告页展示三态统计、环形图与声明卡片（原文、声称值、实查值、证据、行号），支持按结论/规则筛选与搜索；每条声明可记一条裁决：改文档 / 补代码 / 接受现状 / 确认为真，可附备注，追加留痕；可导出修复清单 Markdown 与整份报告（HTML / JSON） | P0 |
 | F3 | 基线对比与修复清单 | 把某次核验设为项目基线；修改文档或代码后重新核验，自动与基线对齐，列出新增、消失、结论变化的声明 | P0 |
 
 非功能要求：探针只做事实查询、不调用大模型、不执行被核验项目代码（确定性）；每条结论带 `file` 或 `probe` 类型证据，`file` 必须给出仓库内相对路径与行号（可追溯）；数据库配置只存本机、接口返回时清空密码（安全）；后端一个 war、依赖仅 4 个 jar，前端静态文件同上下文单端口部署（易部署）。
@@ -254,6 +254,7 @@ erDiagram
 | GET | `/runs?projectId=` | 该项目最近 50 次运行 | 查询参数 `projectId` |
 | GET | `/runs/{id}` | 报告详情：`{run, claims}`（claims 含 `evidence` 与 `adjudications`） | 路径参数 `id` |
 | GET | `/runs/{id}/compare` | 与项目基线对比，返回 `{added, removed, changed, status}` | 路径参数 `id` |
+| GET | `/runs/{id}/export` | 导出整份报告（`format=json` 给机器读，其余给自包含 HTML），带 `Content-Disposition` | 路径参数 `id`、`format` |
 | POST | `/runs/{id}/baseline` | 设为项目基线 | 路径参数 `id` |
 | DELETE | `/runs/{id}` | 删除运行（若是基线同时清空基线） | 路径参数 `id` |
 | POST | `/claims/{id}/adjudicate` | 人工裁决 | `{decision: FIX_DOC\|FIX_CODE\|ACCEPT\|CONFIRM, note?}` |
@@ -373,7 +374,7 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ### 6.5 自动化测试
 
-`backend/src/test` 共 54 个 JUnit 5 用例（`NumSpecTest` 7、`ClaimExtractorTest` 20、`ProbesTest` 17、`SecretScannerTest` 5、`VerifierDocsTest` 4、`DemoRepoSampleTest` 1），不连数据库、不启 Tomcat，`mvn test` 即可；`.github/workflows/ci.yml` 在 push / PR 时跑 `mvn test` → `mvn package` 与前端 `npm ci` → `npm run build`。
+`backend/src/test` 共 61 个 JUnit 5 用例（`NumSpecTest` 7、`ClaimExtractorTest` 20、`ProbesTest` 17、`SecretScannerTest` 9、`VerifierDocsTest` 4、`ReportExporterTest` 3、`DemoRepoSampleTest` 1），不连数据库、不启 Tomcat，`mvn test` 即可；`.github/workflows/ci.yml` 在 push / PR 时跑 `mvn test` → `mvn package` 与前端 `npm ci` → `npm run build`。
 
 ### 6.6 性能
 

@@ -1,0 +1,49 @@
+{
+  "_comment": "ClaimCheck 抽取用的词表与句式配置。改这里就能加技术名词 / 数量名词 / 角色词，不用改 Java 代码。",
+  "tech": {
+    "vue": "(?i)\\bvue\\s*(\\d+(?:\\.\\d+){0,2})?\\b",
+    "element-plus": "(?i)element[\\s-]?plus(?:\\s*(\\d+(?:\\.\\d+){0,2}))?",
+    "echarts": "(?i)\\becharts\\s*(\\d+(?:\\.\\d+){0,2})?",
+    "pinia": "(?i)\\bpinia\\s*(\\d+(?:\\.\\d+){0,2})?",
+    "vite": "(?i)\\bvite\\s*(\\d+(?:\\.\\d+){0,2})?",
+    "typescript": "(?i)\\btypescript\\s*(\\d+(?:\\.\\d+){0,2})?",
+    "electron": "(?i)\\belectron\\s*(\\d+(?:\\.\\d+){0,2})?",
+    "mysql": "(?i)\\bmysql\\s*(\\d+(?:\\.\\d+){0,2})?",
+    "maven": "(?i)\\bmaven\\s*(\\d+(?:\\.\\d+){0,2})?",
+    "tomcat": "(?i)\\btomcat\\s*(\\d+(?:\\.\\d+){0,2})?",
+    "gson": "(?i)\\bgson\\s*(\\d+(?:\\.\\d+){0,2})?",
+    "servlet": "(?i)(?:jakarta\\s*)?servlet(?:\\s*(\\d+(?:\\.\\d+){0,2}))?",
+    "spring-boot": "(?i)spring\\s*boot(?:\\s*(\\d+(?:\\.\\d+){0,2}))?",
+    "mybatis-plus": "(?i)mybatis-?plus(?:\\s*(\\d+(?:\\.\\d+){0,2}))?",
+    "fastapi": "(?i)\\bfastapi\\s*(\\d+(?:\\.\\d+){0,2})?",
+    "sqlite": "(?i)\\bsqlite\\s*(\\d+(?:\\.\\d+){0,2})?",
+    "redis": "(?i)\\bredis\\s*(\\d+(?:\\.\\d+){0,2})?",
+    "docker": "(?i)\\bdocker\\b"
+  },
+  "dataNouns": {
+    "cat": ["猫咪", "猫"],
+    "event": ["救助事件", "事件"],
+    "volunteer": ["志愿者"],
+    "account": ["账号", "用户"]
+  },
+  "roleHints": [
+    "ADMIN", "USER", "GUEST", "VOLUNTEER", "TEACHER", "STUDENT", "MANAGER",
+    "ROOT", "OPERATOR", "AUDITOR", "OWNER", "MEMBER", "EDITOR", "VIEWER"
+  ],
+  "roleStop": [
+    "API", "HTTP", "HTTPS", "GET", "POST", "PUT", "DELETE", "PATCH",
+    "JSON", "SQL", "JDBC", "MYSQL", "HTML", "CSS", "URL", "URI", "UI", "UX", "ID",
+    "CSV", "PDF", "XML", "JWT", "SSE", "CRUD", "REST", "SDK", "CLI", "JVM", "JDK", "IDE",
+    "NPM", "TOMCAT", "MAVEN", "WAR", "JAR", "TNR", "README", "TODO", "FIXME", "OK",
+    "UTF", "ASCII", "DOM", "SPA", "MVP", "ER", "CDN", "DNS", "TCP", "IP", "TLS", "SSL",
+    "LINUX", "WINDOWS", "PR", "CI", "CD", "QA"
+  ],
+  "roleSuffixes": ["_ADMIN", "_USER", "_MANAGER", "_VOLUNTEER"],
+  "externalFiles": [
+    "startup.bat", "shutdown.bat", "catalina.bat", "catalina.sh", "setenv.bat", "setenv.sh"
+  ],
+  "ignoreExts": [
+    "log", "env", "local", "ini", "conf", "cfg", "toml", "lock", "sqlite", "db", "bak", "swp", "tmp",
+    "pem", "key", "jks", "keystore", "p12", "pfx", "ppk", "kdbx"
+  ]
+}
