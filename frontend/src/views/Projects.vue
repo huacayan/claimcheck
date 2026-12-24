@@ -17,11 +17,31 @@
       <div class="stat-card amber"><div class="stat-num">{{ stats.unsure }}</div><div class="stat-label">存疑</div></div>
     </div>
 
+    <div class="toolbar">
+      <el-input
+        v-model="keyword"
+        placeholder="搜索项目名 / 仓库路径 / 文档路径"
+        clearable
+        style="max-width: 320px"
+      />
+      <el-select v-model="stateFilter" style="width: 140px">
+        <el-option label="全部项目" value="ALL" />
+        <el-option label="最近核验有证伪" value="REFUTED" />
+        <el-option label="还没核验过" value="NEVER" />
+      </el-select>
+      <span class="toolbar-count" v-if="keyword || stateFilter !== 'ALL'">{{ filtered.length }} / {{ projects.length }}</span>
+      <span class="spacer"></span>
+    </div>
+
     <div v-loading="loading" class="project-list">
       <div v-if="!projects.length && !loading" class="empty">
         <p>还没有项目。新建一个，填上本地仓库路径和要核验的文档，点「运行核验」就能出报告。</p>
       </div>
-      <div v-for="p in projects" :key="p.projectId" class="project-card">
+      <div v-else-if="!filtered.length && !loading" class="empty">
+        <p>没有匹配的项目。</p>
+        <el-button size="small" @click="clearFilter">清除筛选</el-button>
+      </div>
+      <div v-for="p in filtered" :key="p.projectId" class="project-card">
         <div class="project-main">
           <div class="project-title-row">
             <h3 class="project-name">{{ p.name }}</h3>
@@ -108,7 +128,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
@@ -117,6 +137,23 @@ const router = useRouter()
 const loading = ref(false)
 const projects = ref<any[]>([])
 const stats = ref<any>(null)
+
+// 项目多了以后按名字 / 路径 / 文档找，也可按「有证伪」「还没核验」筛
+const keyword = ref('')
+const stateFilter = ref('ALL')
+const filtered = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  return projects.value.filter((p) => {
+    if (stateFilter.value === 'REFUTED' && !(p.lastRun && p.lastRun.refuted > 0)) return false
+    if (stateFilter.value === 'NEVER' && p.lastRun) return false
+    if (!kw) return true
+    return [p.name, p.repoPath, p.docPath].some((v) => String(v ?? '').toLowerCase().includes(kw))
+  })
+})
+function clearFilter() {
+  keyword.value = ''
+  stateFilter.value = 'ALL'
+}
 
 const dialogVisible = ref(false)
 const editing = ref<any>(null)
@@ -291,3 +328,8 @@ function chooseCurrent() {
   api.fsInspect(pickState.path).then(applyRepoInfo).catch(() => { })
 }
 </script>
+
+<style scoped>
+.toolbar { display: flex; align-items: center; gap: 10px; margin: 2px 0 12px; flex-wrap: wrap; }
+.toolbar-count { color: var(--muted); font-size: 12px; }
+</style>
