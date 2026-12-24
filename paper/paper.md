@@ -16,7 +16,7 @@ AI 辅助编程让“代码和文档一起产出”成为常态，但文档中�
 | 姓名 | 许松铭 |
 | 学号 | 241304041 |
 | 班级 | 24 计算机班 |
-| 仓库地址 | https://gitee.com/xysymt/claim-cleck |
+| 仓库地址 | https://github.com/alpacahum/claimcheck |
 | 完成日期 | 2026 年 12 月 |
 
 ---
