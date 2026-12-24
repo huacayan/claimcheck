@@ -15,7 +15,7 @@
 | `TREE` | 目录树代码块里的 `├──` / `└──` 条目 | 按缩进栈（父节点 = 最近一个缩进更小的条目，不限 4 列）还原完整相对路径（首行目录名与仓库根同名则忽略，否则当树根前缀），比对文件系统 | 文件存在即证实（目录则看是否目录）；不存在即证伪 |
 | `CONFLICT` | 同一 `claim_key` 在文档里两处写的声称值不一致（如 41 条事件 / 3 条事件） | 不需要仓库：抽取时发现同 key 区间完全不相交就补一条 `CONFLICT:<原 key>` | 一律存疑（无法判断哪一处为准，交人工裁决） |
 | `GITIGNORE` | 「`db.properties` 已被 `.gitignore` 忽略」「密钥不入库」 | 抽「x 已被 .gitignore 忽略」里的 x（文件名、目录、点文件）；「密钥不入库」记成 `GITIGNORE:secrets` | 读 `.gitignore`（含 `!` 反选、顺序生效）看规则能否覆盖 x → 能则证实；无 `.gitignore` 或规则不覆盖 → 证伪；`secrets` 则扫工作区里 `.env` `id_rsa` `*.pem` `*.key` `.npmrc` 等文件，有未忽略的即证伪，否则证实（`.example`/`.sample`/`.template` 不算） |
-| `SECRET_SCAN` | （内置检查，不需要文档声明） | 按常见密钥前缀（`sk-` / `AKIA` / `ghp_` / `xoxb-` / `AIza` / `sk_live_`）与 `password=` `api_key=` 这类赋值模式扫当前工作区文本文件 | 无命中 → 证实；命中 → 证伪，附 `文件:行号` 与打码片段（前 4 后 4）；不查 git 历史、不扫 `release/` 与压缩产物、占位符放过 |
+| `SECRET_SCAN` | （内置检查，不需要文档声明） | 规则表 = gitleaks 默认配置（`secret/gitleaks.toml`，222 条：`aws-access-token`、`github-pat`、`openai-api-key`、`private-key`、`generic-api-key` …）+ 自补 `generic-sk-key`；扫当前工作区文本文件 | 正则命中 → 取捕获组里的密钥 → 熵阈值 → `gitleaks:allow` 豁免 → 全局/规则级 allowlist（正则、路径、stopword）；全部通过才报，无命中 → 证实；命中 → 证伪并附 `文件:行号` 与打码片段（前 4 后 4）；不查 git 历史、不扫 `release/` 与压缩产物 |
 
 ## 三态定义
 

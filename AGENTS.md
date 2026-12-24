@@ -79,7 +79,7 @@ stop.bat         # 停止 Tomcat
 - **接口数口径**：先看 `docs/openapi.yaml` 类规格；没有规格时只数路由级注解（`@GetMapping/@PostMapping/@RequestMapping`，支持数组/常量）；`@WebServlet` 与 web.xml `url-pattern` 是 servlet 级，不当接口数（只写进存疑证据）。本仓库自己的「17 个接口」靠 `docs/openapi.yaml` 证实。
 - **TREE 缩进栈**：父节点按「最近一个缩进更小的条目」定，不限 4 列；`CONFLICT` 不把「有 N 条…」这类实例描述当总量声明。
 - **GITIGNORE 口径**：只比对 `.gitignore` 规则（`!` 反选、顺序生效；裸文件名会按后缀/最后一段匹配），不读文件内容、不做密钥内容扫描；`GITIGNORE:secrets` 只按文件名（`.env` / `id_rsa` / `*.pem` / `*.key` / `.npmrc` 等）判，`.example` / `.sample` / `.template` 不算。
-- **SECRET_SCAN 口径**（`analyze/SecretScanner`）：只看常见密钥前缀与凭据赋值模式（不做熵计算、不查 git 历史），扫当前工作区文本文件（跳 `release/`、压缩产物、锁文件、`.example`）；命中片段只留前 4 后 4 写进证据；`Verifier` 在抽取循环后固定写一条 `SECRET_SCAN:repo`（`docLine=null`）。
+- **SECRET_SCAN 口径**（`analyze/SecretScanner` + `analyze/GitleaksConfig`）：规则表 = gitleaks 默认配置（`src/main/resources/secret/gitleaks.toml`，222 条）+ 自补的 `generic-sk-key`（DeepSeek 等 `sk-` 开头 key）；判定顺序照 gitleaks：正则命中 → 取密钥（secretGroup 或第一个非空捕获组）→ 熵阈值 → `gitleaks:allow` 行内豁免 → 全局/规则 allowlist（regexes/paths/stopwords，regexTarget=secret|match|line，condition=or|and）；只扫当前工作区文本（跳 `release/`、`dist`、压缩产物、锁文件、`.example`），不查 git 历史；命中片段只留前 4 后 4；`Verifier` 固定写一条 `SECRET_SCAN:repo`（`docLine=null`）。
 - **不把被核验仓库的密钥写进仓库**：`db.properties` 已 gitignore；项目表的 `db_password` 接口返回时置空，编辑时留空表示沿用旧密码。
 - **证据必须可点**：每条证据是 `{kind: file|probe, path?, line?, excerpt?, detail?}`，`file` 类型要能定位到仓库内相对路径（带行号）。
 - **文档里的声明原文不要改**：`doc_line` 是文档原始行号（1 开始），claim_text 截断到 400 字符。

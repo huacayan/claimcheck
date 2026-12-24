@@ -84,7 +84,7 @@ flowchart TB
 | | `ClaimExtractor` | 8 类句式抽取 + TREE/CONFLICT/GITIGNORE 专项 + 排除规则（URL、构建目录、外部工具脚本、引号、豁免标记、疑问句、词边界）；数量类用 `NumSpec` 规范（约数/区间/≥≤/中文数字） |
 | | `Probes` | 确定性探针（8 类 + TREE 文件系统 / CONFLICT 存疑）；每条产出 `ProbeResult{verdict, actual, evidence[]}`；TECH 带主版本时比依赖实际主版本 |
 | | `NumSpec` | 数量声明规格的解析与区间命中（精确 / 约数 ±20% / 区间 / ≥ / ≤） |
-| | `SecretScanner` | 内置密钥内容扫描：常见前缀与凭据赋值模式，命中片段打码 |
+| | `SecretScanner` / `GitleaksConfig` | 内置密钥扫描：解析 gitleaks 默认规则表（`secret/gitleaks.toml`）并按 gitleaks 的顺序判定（正则 → 熵 → allowlist → `gitleaks:allow`），命中片段打码 |
 | | `RepoContext` | 仓库只读遍历，文件清单共享、单文件限额读取 |
 | | `RepoInspector` | 选完文件夹后的只读扫描：项目名、文档路径、`db.properties` 连接、技术栈提示 |
 | | `ClaimDraft` / `ProbeResult` | 值对象：待核验声明 / 探针结论与证据 |

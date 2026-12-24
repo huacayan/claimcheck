@@ -2,7 +2,7 @@
 
 ## 摘要
 
-AI 辅助编程让“代码和文档一起产出”成为常态，但文档中的功能宣称、数量统计、文件路径和脚本命令并不总是与代码仓库一致。本文设计并实现 ClaimCheck：一个面向本地代码仓库的文档声明核验系统。系统从 Markdown 文档中按 8 类规则抽取可验证声明（另有目录树 TREE、文档内矛盾 CONFLICT、忽略规则 GITIGNORE 三项专项检查与内置密钥扫描 SECRET_SCAN），为每类声明配置确定性探针（文件清单、依赖清单、SQL 建表语句与 INSERT 种子行数、源码标识、OpenAPI 规格或路由注解、被核验项目数据库的 COUNT 查询），给出“证实 / 证伪 / 存疑”三态结论与可定位证据，并支持人工裁决与基线对比。以真实项目 README（21 572 字符）为样本的一次核验得到 79 条声明，其中证实 74 条、证伪 3 条、存疑 2 条，发现文档声称的 607 个 jar 实际只有 68 个、目录树里列的 store 目录不存在等真实问题；另以仓库自带的 37 条声明回归夹具把三态分布钉住。系统前端采用 Vue 3 + Element Plus + ECharts，后端采用纯 Jakarta Servlet 6 + JDBC + Gson，数据库为 MySQL 8/9。
+AI 辅助编程让“代码和文档一起产出”成为常态，但文档中的功能宣称、数量统计、文件路径和脚本命令并不总是与代码仓库一致。本文设计并实现 ClaimCheck：一个面向本地代码仓库的文档声明核验系统。系统从 Markdown 文档中按 8 类规则抽取可验证声明（另有目录树 TREE、文档内矛盾 CONFLICT、忽略规则 GITIGNORE 三项专项检查与内置密钥扫描 SECRET_SCAN，规则取自 gitleaks 默认配置），为每类声明配置确定性探针（文件清单、依赖清单、SQL 建表语句与 INSERT 种子行数、源码标识、OpenAPI 规格或路由注解、被核验项目数据库的 COUNT 查询），给出“证实 / 证伪 / 存疑”三态结论与可定位证据，并支持人工裁决与基线对比。以真实项目 README（21 572 字符）为样本的一次核验得到 79 条声明，其中证实 74 条、证伪 3 条、存疑 2 条，发现文档声称的 607 个 jar 实际只有 68 个、目录树里列的 store 目录不存在等真实问题；另以仓库自带的 37 条声明回归夹具把三态分布钉住。系统前端采用 Vue 3 + Element Plus + ECharts，后端采用纯 Jakarta Servlet 6 + JDBC + Gson，数据库为 MySQL 8/9。
 
 **关键词**：文档一致性；声明核验；确定性探针；证据定位；三态判定；Jakarta Servlet
 
@@ -271,7 +271,7 @@ erDiagram
 
 后端为 Maven war 工程（Java 17、`finalName=claimcheck`），`pom.xml` 依赖仅 `jakarta.servlet-api 6.0.0 (provided)`、`mysql-connector-j 8.3.0`、`gson 2.13.2`、`jna 5.13.0`（后者用于在进程内调用 Windows 文件夹选择框）。Servlet 用 `@WebServlet` 注解注册（无 web.xml），CORS 与编码由 `@WebFilter("/*") CorsFilter` 处理；统一响应 `Result{code,msg,data}`，异常经 `BizException` 映射为业务码。
 
-核心类：`ClaimExtractor`（按行抽取 8 类声明 + TREE/CONFLICT/GITIGNORE，含引号、豁免标记、疑问句、词边界等排除）、`NumSpec`（数量规格）、`Probes`（确定性探针）、`SecretScanner`（内置密钥内容扫描，命中打码）、`Verifier`（读文档、算 SHA-256、抽取、循环探针、写库、回填汇总）、`ClaimDao`（批量写入、按 run 查声明并附裁决）。
+`SecretScanner` + `GitleaksConfig`（内置密钥扫描：读 gitleaks 默认规则表，命中打码）
 
 ### 5.2 前端
 
@@ -338,7 +338,7 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 | 证实 | 74 |
 | 证伪 | 3 |
 | 存疑 | 2 |
-| 用时 | 约 1 秒（955 ms） |
+| 用时 | 约 2–4 秒（实测 2.4 s，冷启动 3.8 s；含 222 条 gitleaks 规则扫描） |
 
 证伪条目中发现的实际不一致：
 
@@ -377,7 +377,7 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 ### 6.6 性能
 
-一次核验（79 条声明，含 4 次种子脚本计数与 4 次在线库 COUNT 查询）耗时约 1 秒（955 ms）；`RepoContext` 一次遍历即可被所有探针复用，被核验仓库（排除 node_modules/target 后）遍历约 0.1 秒。前端报告页首屏渲染 < 1 秒。
+一次核验（79 条声明，含 4 次种子脚本计数与 4 次在线库 COUNT 查询）耗时约 2–4 秒（实测 2.4–3.8 s，其中 gitleaks 规则扫描约 2–3 s）；`RepoContext` 一次遍历即可被所有探针复用，被核验仓库（排除 node_modules/target 后）遍历约 0.1 s。前端报告页首屏渲染 < 1 秒。
 
 ---
 
@@ -391,7 +391,7 @@ Windows 11、JDK 21、Tomcat 11.0.22、MySQL 9.4、Maven 3.9.16、Node 25.2。�
 
 - 只覆盖 8 类可机检的声明（另加目录树、文档内矛盾、忽略规则三项专项检查）；描述性、功能性的文字（如“支持三角色权限”中的“权限”语义）不在覆盖范围。
 - `GITIGNORE` 只比对 `.gitignore` 规则能否覆盖该名字（含 `!` 反选、顺序生效），不读文件内容、不做密钥内容扫描；「密钥不入库」只按文件名（`.env` / `id_rsa` / `*.pem` / `.npmrc` 等）判断。
-- `SECRET_SCAN` 只按常见密钥前缀与凭据赋值模式扫**当前工作区**文本文件，不做熵计算、不查 git 历史；已推送历史里的泄露需另用 gitleaks / GitHub secret scanning 兵底。
+- `SECRET_SCAN` 的规则表读 gitleaks 默认配置（222 条，MIT），按 gitleaks 的顺序判定（正则 → 捕获组 → Shannon 熵 → allowlist → `gitleaks:allow`）；只扫**当前工作区**文本文件，不查 git 历史；已推送历史里的泄露需另用 gitleaks / GitHub secret scanning 兵底。
 - 文件类声明只验证存在性与路径，不验证文件内容是否与描述相符。
 - 种子数据行数（DATA_COUNT）对照的是 `sql/data.sql` 的 INSERT 元组；若文档描述的是运行一段时间后的库规模，该口径会把正常增长判成不符。在线库行数在证据里只作参考。
 - 接口数量优先依赖 OpenAPI 规格，没有规格时退化到源码路由注解；两者都没有的项目只能给存疑。
