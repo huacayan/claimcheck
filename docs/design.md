@@ -9,34 +9,37 @@
 ### 1.1 架构图（Mermaid）
 
 ```mermaid
-flowchart TB
-    subgraph CLIENT["用户浏览器"]
-      SP["ClaimCheck 单页应用<br/>Vue 3 + Element Plus + ECharts"]
+graph TD
+    subgraph 浏览器
+      SP["单页应用 Vue 3 + Element Plus"]
     end
-    subgraph FE["前端 frontend/src"]
-      PG["Projects.vue<br/>项目列表 / 新建编辑 / 选择文件夹"]
-      RP["RunReport.vue<br/>报告 / 基线对比 / 人工裁决"]
-      AX["api/request.ts + api/index.ts<br/>axios 拦截器，全部接口集中定义"]
+    subgraph 前端 src
+      PG["Projects.vue"]
+      RP["RunReport.vue"]
+      AX["api/request.ts / index.ts"]
     end
-    subgraph BE["后端 Tomcat 11 · Jakarta Servlet 6 · 上下文 /claimcheck"]
-      SV["路由层 @WebServlet<br/>Ping / Project / Run / Claim / Stats / Fs"]
-      LG["逻辑层<br/>Verifier（核验编排）· ClaimExtractor（抽声明）· Probes（确定性探针）<br/>RepoContext（仓库遍历）· RepoInspector（自动识别）· FolderPicker（文件夹选择框）"]
-      DA["数据层 DAO<br/>ProjectDao · RunDao · ClaimDao"]
+    subgraph 后端 Servlet 6
+      SV["路由层 @WebServlet"]
+      LG["逻辑层 Verifier / Probes"]
+      DA["数据层 DAO"]
     end
-    subgraph DB["MySQL 8/9 · claimcheck 库"]
-      TB["project · check_run · claim · adjudication"]
+    subgraph MySQL 8/9
+      TB["project / check_run / claim / adjudication"]
     end
-    subgraph TARGET["被核验对象（只读，不执行其代码）"]
-      FS["本地仓库文件系统<br/>文档 / 源码 / .sql / package.json / pom.xml"]
-      DB2["被核验项目 MySQL（可选）<br/>只跑 SHOW TABLES 与 SELECT COUNT(*)"]
+    subgraph 被核验对象 只读
+      FS["仓库文件系统"]
+      DB2["项目 MySQL 可选"]
     end
-
-    SP --> PG & RP
-    PG & RP --> AX
-    AX -->|"HTTP  /claimcheck/api/*<br/>响应 {code, msg, data}"| SV
-    SV --> LG --> DA --> TB
-    LG -.->|只读遍历| FS
-    LG -.->|只读查询| DB2
+    SP --> PG
+    SP --> RP
+    PG --> AX
+    RP --> AX
+    AX -->|"HTTP /claimcheck/api/*"| SV
+    SV --> LG
+    LG --> DA
+    DA --> TB
+    LG -.->|"只读遍历"| FS
+    LG -.->|"只读查询"| DB2
 ```
 
 ### 1.2 技术栈
@@ -105,43 +108,11 @@ flowchart TB
 ### 3.1 ER 图
 
 ```mermaid
-erDiagram
-    project ||--o{ check_run : "1:N 级联删"
-    check_run ||--o{ claim : "1:N 级联删"
-    claim ||--o{ adjudication : "1:N 级联删"
-    project |o..o| check_run : "baseline_run_id 逻辑指向基线"
-
-    project {
-        BIGINT project_id PK
-        VARCHAR name
-        VARCHAR repo_path
-        VARCHAR doc_path
-        VARCHAR db_url
-        BIGINT baseline_run_id
-    }
-    check_run {
-        BIGINT run_id PK
-        BIGINT project_id FK
-        CHAR doc_sha256
-        INT total
-        INT confirmed
-        INT refuted
-        INT unsure
-    }
-    claim {
-        BIGINT claim_id PK
-        BIGINT run_id FK
-        VARCHAR claim_key
-        VARCHAR rule_id
-        VARCHAR verdict
-        TEXT evidence_json
-    }
-    adjudication {
-        BIGINT adj_id PK
-        BIGINT claim_id FK
-        VARCHAR decision
-        VARCHAR note
-    }
+graph TD
+    project["project 核验项目"] -->|"1:N 级联删"| check_run["check_run 核验运行"]
+    check_run -->|"1:N 级联删"| claim["claim 声明"]
+    claim -->|"1:N 级联删"| adjudication["adjudication 人工裁决"]
+    project -.->|"baseline_run_id 逻辑指向基线"| check_run
 ```
 
 ### 3.2 表结构

@@ -112,23 +112,23 @@ MVP 阶段按**单用户本机工具**实现，不做登录与权限；操作者
 ### 3.3 核心业务流程（Mermaid）
 
 ```mermaid
-flowchart TD
+graph TD
     A["打开核验项目页"] --> B["新建或选择项目：仓库路径 + 文档路径"]
-    B --> C["点击「运行核验」"]
-    C --> D["读取文档，按规则抽取声明"]
-    D --> E["逐条执行确定性探针"]
-    E --> E1["文件清单 / 依赖清单 / *.sql / 源码"]
-    E --> E2["种子脚本 INSERT 元组 / 在线库 COUNT"]
-    E --> E3["OpenAPI 规格或路由注解，没有则存疑"]
-    E1 --> F["写入 check_run 与 claim：三态结论 + 证据"]
+    B --> C["点击运行核验"]
+    C --> D["读取文档并抽取声明"]
+    D --> E["逐条执行探针"]
+    E --> E1["文件清单 / 依赖清单"]
+    E --> E2["INSERT 元组 / 在线库 COUNT"]
+    E --> E3["OpenAPI 或路由注解"]
+    E1 --> F["写入 check_run 与 claim"]
     E2 --> F
     E3 --> F
-    F --> G["报告页：三态统计 + 声明卡片 + 证据"]
+    F --> G["报告页：三态统计与证据"]
     G --> H{"对证伪 / 存疑声明做裁决？"}
     H -->|"是"| I["记录裁决：改文档 / 补代码 / 接受现状 / 确认为真"]
     I --> G
     G --> J["设为基线"]
-    J --> K["修改文档或代码后重新核验"]
+    J --> K["修改后重新核验"]
     K --> L["与基线对比：新增 / 消失 / 结论变化"]
     L --> G
 ```
@@ -140,34 +140,37 @@ flowchart TD
 ### 4.1 整体架构设计（Mermaid）
 
 ```mermaid
-flowchart TB
-    subgraph CLIENT["用户浏览器"]
-      SP["ClaimCheck 单页应用<br/>Vue 3 + Element Plus + ECharts"]
+graph TD
+    subgraph 浏览器
+      SP["单页应用 Vue 3 + Element Plus"]
     end
-    subgraph FE["前端 frontend/src"]
-      PG["Projects.vue<br/>项目列表 / 新建编辑 / 选择文件夹"]
-      RP["RunReport.vue<br/>报告 / 基线对比 / 人工裁决"]
-      AX["api/request.ts + api/index.ts<br/>axios 拦截器，全部接口集中定义"]
+    subgraph 前端 src
+      PG["Projects.vue"]
+      RP["RunReport.vue"]
+      AX["api/request.ts / index.ts"]
     end
-    subgraph BE["后端 Tomcat 11 · Jakarta Servlet 6 · 上下文 /claimcheck"]
-      SV["路由层 @WebServlet<br/>Ping / Project / Run / Claim / Stats / Fs"]
-      LG["逻辑层<br/>Verifier · ClaimExtractor · NumSpec · Probes<br/>RepoContext · RepoInspector · FolderPicker"]
-      DA["数据层 DAO<br/>ProjectDao · RunDao · ClaimDao"]
+    subgraph 后端 Servlet 6
+      SV["路由层 @WebServlet"]
+      LG["逻辑层 Verifier / Probes"]
+      DA["数据层 DAO"]
     end
-    subgraph DB["MySQL 8/9 · claimcheck 库"]
-      TB["project · check_run · claim · adjudication"]
+    subgraph MySQL 8/9
+      TB["project / check_run / claim / adjudication"]
     end
-    subgraph TARGET["被核验对象（只读，不执行其代码）"]
-      FS["本地仓库文件系统<br/>文档 / 源码 / .sql / package.json / pom.xml"]
-      DB2["被核验项目 MySQL（可选）<br/>只跑 SHOW TABLES 与 SELECT COUNT(*)"]
+    subgraph 被核验对象 只读
+      FS["仓库文件系统"]
+      DB2["项目 MySQL 可选"]
     end
-
-    SP --> PG & RP
-    PG & RP --> AX
-    AX -->|"HTTP  /claimcheck/api/*<br/>响应 {code, msg, data}"| SV
-    SV --> LG --> DA --> TB
-    LG -.->|只读遍历| FS
-    LG -.->|只读查询| DB2
+    SP --> PG
+    SP --> RP
+    PG --> AX
+    RP --> AX
+    AX -->|"HTTP /claimcheck/api/*"| SV
+    SV --> LG
+    LG --> DA
+    DA --> TB
+    LG -.->|"只读遍历"| FS
+    LG -.->|"只读查询"| DB2
 ```
 
 一次核验的主流程：前端 `POST /api/projects/{id}/run` → `ProjectServlet` 调 `Verifier.verify(project)` → 读文档并记 `doc_sha256` / `doc_chars` → `ClaimExtractor.extract(text, repoRootName)` 抽声明（含 TREE / CONFLICT / GITIGNORE）→ `RepoContext.files()` 一次遍历仓库文件清单 → 对每条声明调 `Probes.run(ctx, project, draft)` → 写 `check_run` / `claim` → 汇总 total / confirmed / refuted / unsure（末尾再加一条内置的 `SECRET_SCAN:repo` 密钥内容扫描）。项目的文档路径可以写多份（`README.md, AGENTS.md, docs/design.md`），此时每份文档各自抽取、`claim_key` 前带文档路径前缀。
@@ -266,11 +269,11 @@ flowchart TB
 #### 4.3.5 ER 图
 
 ```mermaid
-erDiagram
-    project ||--o{ check_run : "1:N 级联删"
-    check_run ||--o{ claim : "1:N 级联删"
-    claim ||--o{ adjudication : "1:N 级联删"
-    project |o..o| check_run : "baseline_run_id 逻辑指向基线"
+graph TD
+    project["project 核验项目"] -->|"1:N 级联删"| check_run["check_run 核验运行"]
+    check_run -->|"1:N 级联删"| claim["claim 声明"]
+    claim -->|"1:N 级联删"| adjudication["adjudication 人工裁决"]
+    project -.->|"baseline_run_id 逻辑指向基线"| check_run
 ```
 
 `claim_key` 约定：FILE → `FILE:<小写文件名>`；数量类 → 规则名本身（如 `TABLE_COUNT`）；DATA_COUNT → `DATA_COUNT:<noun>`；NPM_SCRIPT → `NPM_SCRIPT:<脚本名>`；ROLE → `ROLE:<标识>`；TECH → `TECH:<字典键>`；TREE → `TREE:<相对路径小写>`；CONFLICT → `CONFLICT:<原 key>`；GITIGNORE → `GITIGNORE:<文件名小写>` 或 `GITIGNORE:secrets`。基线对比按 `claim_key` 对齐，分「新增 / 消失 / 结论变化」。
