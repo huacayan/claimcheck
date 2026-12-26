@@ -108,11 +108,43 @@ graph TD
 ### 3.1 ER 图
 
 ```mermaid
-graph TD
-    project["project 核验项目"] -->|"1:N 级联删"| check_run["check_run 核验运行"]
-    check_run -->|"1:N 级联删"| claim["claim 声明"]
-    claim -->|"1:N 级联删"| adjudication["adjudication 人工裁决"]
-    project -.->|"baseline_run_id 逻辑指向基线"| check_run
+erDiagram
+    project ||--o{ check_run : "1:N 级联删"
+    check_run ||--o{ claim : "1:N 级联删"
+    claim ||--o{ adjudication : "1:N 级联删"
+    project |o..o| check_run : "baseline_run_id 逻辑指向基线"
+
+    project {
+        BIGINT project_id PK
+        VARCHAR name
+        VARCHAR repo_path
+        VARCHAR doc_path
+        VARCHAR db_url
+        BIGINT baseline_run_id
+    }
+    check_run {
+        BIGINT run_id PK
+        BIGINT project_id FK
+        CHAR doc_sha256
+        INT total
+        INT confirmed
+        INT refuted
+        INT unsure
+    }
+    claim {
+        BIGINT claim_id PK
+        BIGINT run_id FK
+        VARCHAR claim_key
+        VARCHAR rule_id
+        VARCHAR verdict
+        TEXT evidence_json
+    }
+    adjudication {
+        BIGINT adj_id PK
+        BIGINT claim_id FK
+        VARCHAR decision
+        VARCHAR note
+    }
 ```
 
 ### 3.2 表结构
