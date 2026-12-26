@@ -51,7 +51,7 @@
 | 全局统计 | 项目数、核验次数、声明总数、三态累计 | 项目页顶部数字条 |
 
 规则表、判定口径、claim_key 与已知边界见 [`docs/rules.md`](docs/rules.md)；README 怎么写才可核验见 [`docs/readme-standard.md`](docs/readme-standard.md)；架构与表设计见 [`docs/architecture.md`](docs/architecture.md)；
-两分钟演示脚本见 [`docs/demo-script.md`](docs/demo-script.md)；简化版论文见 [`paper/paper.md`](paper/paper.md)。
+两分钟演示脚本见 [`docs/demo-script.md`](docs/demo-script.md)；简化版论文见 [`paper/paper.md`](paper/paper.md)；交付自查记录见 [`docs/d5-selfcheck.md`](docs/d5-selfcheck.md)、[`docs/d6-selfcheck.md`](docs/d6-selfcheck.md)、[`docs/d7-selfcheck.md`](docs/d7-selfcheck.md)。
 
 ## 三、目录结构
 
@@ -77,6 +77,7 @@ claimcheck/
 ├── release/                       成品包：claimcheck.war + dist + 启动脚本（免构建直接跑）
 ├── docs/                          需求 · 设计 · 架构 · 规则口径 · README 写作标准 · 演示脚本 · openapi.yaml
 ├── paper/paper.md                 简化版论文（7 章）
+├── paper/assets/                  论文运行截图（01-home / 02-demo / 03-report）
 ├── assets/architecture.svg        架构图（相对路径引用）
 ├── .github/workflows/ci.yml       CI：mvn test + mvn package + npm run build
 ├── AGENTS.md                      给 AI 与协作者的项目约定、坑
