@@ -187,7 +187,7 @@ erDiagram
 | `claim_id` | BIGINT PK AUTO_INCREMENT | 是 | 主键 |
 | `run_id` | BIGINT FK → check_run | 是 | 所属核验，级联删 |
 | `claim_key` | VARCHAR(255) | 是 | 跨运行比对的键（规则见 3.3） |
-| `rule_id` | VARCHAR(32) | 是 | `FILE` / `JAR_COUNT` / `TABLE_COUNT` / `ENDPOINT_COUNT` / `DATA_COUNT` / `NPM_SCRIPT` / `ROLE` / `TECH` |
+| `rule_id` | VARCHAR(32) | 是 | `FILE` / `JAR_COUNT` / `TABLE_COUNT` / `ENDPOINT_COUNT` / `DATA_COUNT` / `NPM_SCRIPT` / `ROLE` / `TECH` / `TREE` / `CONFLICT` / `GITIGNORE` / `SECRET_SCAN`（内置检查） |
 | `claim_text` | VARCHAR(600) | 是 | 声明所在原文行（截到 400 字符） |
 | `doc_line` | INT | 否 | 文档原始行号（从 1 开始） |
 | `doc_path` | VARCHAR(255) | 否 | 这条声明来自哪份文档（多文档核验时用；内置检查为 NULL） |

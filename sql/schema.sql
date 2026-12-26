@@ -44,7 +44,7 @@ CREATE TABLE claim (
   claim_id      BIGINT PRIMARY KEY AUTO_INCREMENT,
   run_id        BIGINT       NOT NULL,
   claim_key     VARCHAR(255) NOT NULL COMMENT '跨运行比对用的键（同键才算同一条声明）',
-  rule_id       VARCHAR(32)  NOT NULL COMMENT 'FILE / JAR_COUNT / TABLE_COUNT / ENDPOINT_COUNT / DATA_COUNT / NPM_SCRIPT / ROLE / TECH',
+  rule_id       VARCHAR(32)  NOT NULL COMMENT 'FILE / JAR_COUNT / TABLE_COUNT / ENDPOINT_COUNT / DATA_COUNT / NPM_SCRIPT / ROLE / TECH / TREE / CONFLICT / GITIGNORE / SECRET_SCAN',
   claim_text    VARCHAR(600) NOT NULL COMMENT '声明所在原文行',
   doc_line      INT                   COMMENT '文档行号',
   doc_path      VARCHAR(255)          COMMENT '来自哪份文档（多文档核验时用）',
