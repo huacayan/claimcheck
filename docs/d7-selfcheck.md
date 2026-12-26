@@ -36,7 +36,7 @@
 Result: all checks passed.
 ```
 
-结论：按 README 的命令可从源码构建并稳定启动，7 项自检全部通过。
+结论：按 README 的命令可从源码构建并稳定启动，7 项自检全部通过。自查完成后已 stop Tomcat，演示前双击 `start.bat` 再启动即可。
 
 ## 3. 运行截图写入 paper/assets/
 
@@ -53,8 +53,8 @@ Result: all checks passed.
 1. **安全检查**：`git ls-files` 中不含 `.env`、`db.properties`、`*.pem`、`*.key`、`id_rsa`；只有 `.env.example` 占位。数据库密码只存在本机 `db.properties`（已 gitignore）。
 2. **论文网页预览**：本地 Typora 0.9.47 实测三张 Mermaid 图与三张截图均正常显示；图语法另用 Mermaid 11 验证 parse 通过，适配 GitHub / Gitee 网页端渲染。
 3. **文档一致性**：README / AGENTS.md 中的启动命令（`mvn package`、`npm run build`、`start.bat`、`preflight.bat`）与本次实际执行的命令一致；受限环境的 `-o -Dmaven.repo.local=lib` 已在 AGENTS.md「已知坑」注明。
-4. **提交过程感**：`git rev-list --count HEAD` = 41 次提交，按天/按模块小步提交。
-5. **链接可访问性**：仓库地址 `https://github.com/huacayan/claimcheck`（论文第 1 章已同步）。
+4. **提交过程感**：`git rev-list --count HEAD` 为 40 余次，按天/按模块小步提交。
+5. **链接可访问性**：`https://github.com/huacayan/claimcheck` 与 `https://gitee.com/xysymt/claim-cleck` 均返回 200（无需登录）；`raw.githubusercontent.com/huacayan/claimcheck/master/paper/assets/01-home.png` 返回 200，论文截图在网页端不会裂图。注：本机 curl 默认证书校验失败（本机 CA 链问题），加 `-k` 后为 200。
 
 ## 5. 复现方式
 
