@@ -26,10 +26,11 @@ AI 辅助编程让“代码和文档一起产出”成为常态，但文档中�
   - [4.3 数据库表结构](#43-数据库表结构)
   - [4.4 核心 API](#44-核心-api)
 - [5 系统实现](#5-系统实现)
-  - [5.1 后端](#51-后端)
-  - [5.2 前端](#52-前端)
-  - [5.3 关键代码（节选）](#53-关键代码节选)
-  - [5.4 部署与运行](#54-部署与运行)
+  - [5.1 核心界面展示](#51-核心界面展示)
+  - [5.2 后端](#52-后端)
+  - [5.3 前端](#53-前端)
+  - [5.4 关键代码（节选）](#54-关键代码节选)
+  - [5.5 部署与运行](#55-部署与运行)
 - [6 系统测试与验证](#6-系统测试与验证)
   - [6.1 测试环境](#61-测试环境)
   - [6.2 真实样本：一份真实项目的 README.md](#62-真实样本一份真实项目的-readmemd)
@@ -310,17 +311,33 @@ graph TD
 
 ## 5 系统实现
 
-### 5.1 后端
+### 5.1 核心界面展示
+
+系统为单页 Web 应用：前端 `dist` 与后端 war 同上下文部署，一个端口即可访问。下面三张截图取自本机真实运行的实例，数据库已灌入演示数据。
+
+![图 5-1 项目列表页](./assets/01-home.png)
+
+图 5-1 项目列表页：顶部为全局统计（项目数、核验次数、声明总数与三态分布），下方是项目卡片，展示仓库路径、文档路径与最近一次核验的三态摘要；支持按名称/路径/文档搜索与状态筛选，右上「新建项目」是登记入口。
+
+![图 5-2 核验报告页（含基线对比）](./assets/02-demo.png)
+
+图 5-2 核验报告页：以 TNR 流浪猫救助档案项目为例，一次核验共抽取 79 条声明（证实 74 / 证伪 3 / 存疑 2）；顶部是三态统计与环形图，下方给出覆盖率提示与相对基线的「新增 / 消失 / 结论变化」，每条声明都能展开原文、声称值、实查值与证据所在文件行号。
+
+![图 5-3 声明卡片与证据](./assets/03-report.png)
+
+图 5-3 声明卡片与证据：以自带回归样例 `samples/demo-repo` 的一次核验为例（37 条：证实 28 / 证伪 8 / 存疑 1），可按结论与规则筛选、按关键词搜索、只看未裁决；每条卡片给出探针实查值与 `文件:行号` 证据，并可记录人工裁决、导出修复清单或整份报告（HTML / JSON）。
+
+### 5.2 后端
 
 后端为 Maven war 工程（Java 17、`finalName=claimcheck`），`pom.xml` 依赖仅 `jakarta.servlet-api 6.0.0 (provided)`、`mysql-connector-j 8.3.0`、`gson 2.13.2`、`jna 5.13.0`（后者用于在进程内调用 Windows 文件夹选择框）。Servlet 用 `@WebServlet` 注解注册（无 web.xml），CORS 与编码由 `@WebFilter("/*") CorsFilter` 处理；统一响应 `Result{code,msg,data}`，异常经 `BizException` 映射为业务码。
 
 `SecretScanner` + `GitleaksConfig`（内置密钥扫描：读 gitleaks 默认规则表，命中打码）
 
-### 5.2 前端
+### 5.3 前端
 
 Vue 3 + Vite + Element Plus + ECharts + Axios，hash 路由（`/projects`、`/runs/:id`）。`Projects.vue` 负责项目登记与运行；`RunReport.vue` 负责统计卡片、环形图、过滤、声明卡片、证据、裁决弹窗与基线对比。`request.ts` 的拦截器把 `{code,msg,data}` 拆成 `data` 或抛出 `msg`；`resolveBaseURL()` 在开发期用 `/api`（Vite 代理），生产期按当前页面路径拼 `api`，因此部署在 `/claimcheck/` 上下文下亦可工作。
 
-### 5.3 关键代码（节选）
+### 5.4 关键代码（节选）
 
 ```java
 // Verifier：一次核验的主循环
@@ -354,7 +371,7 @@ else if (!Objects.equals(b.verdict, c.verdict)
 // 基线有、本次没有 → removed
 ```
 
-### 5.4 部署与运行
+### 5.5 部署与运行
 
 1. `cmd /c "mysql -uroot -p*** --default-character-set=utf8mb4 < sql\schema.sql"` 建库。
 2. 复制 `backend/src/main/resources/db.properties.example` 为 `db.properties` 并填写连接（或设置环境变量 `CLAIMCHECK_DB_URL/_USER/_PASSWORD`）。
